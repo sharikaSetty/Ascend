@@ -1,0 +1,104 @@
+:root {
+  color-scheme: dark;
+
+  /* Core Brand & Surface Tokens */
+  --bg: #0B0B14;
+  --surface: #14141F;
+  --surface-raised: #1E1E2E;
+  --border: #2A2A40;
+
+  /* Brand & Semantic Accents */
+  --primary: #8B5CF6;
+  --primary-glow: #A78BFA;
+  --secondary: #22D3EE;
+  --accent: #FBBF24;
+  --accent-deep: #F59E0B;
+  --danger: #E11D48;
+  --success: #34D399;
+
+  /* HUD Tile Tints: one per life category + 4 metric-tile hues */
+  --hud-blue: #2c6bff;
+  --hud-blue-deep: #0a2a78;
+  --hud-teal: #12c7a8;
+  --hud-teal-deep: #06504a;
+  --hud-violet: #a855f7;
+  --hud-violet-deep: #42158a;
+  --hud-amber: #f59e0b;
+  --hud-amber-deep: #7c3a05;
+  --hud-rose: #f43f5e;
+  --hud-rose-deep: #7a0722;
+  --hud-ice: #22d3ee;
+  --hud-ice-deep: #07455c;
+
+  /* Isolated Journal Parchment Palette */
+  --parchment: #E8DCC2;
+  --ink: #1A1410;
+
+  /* Typography Ink */
+  --text: #F3F4F6;
+  --text-muted: #9CA3AF;
+
+  /* Derived Token Mixes (no raw hex outside :root) */
+  --primary-soft: color-mix(in srgb, var(--primary) 16%, transparent);
+  --primary-border: color-mix(in srgb, var(--primary) 54%, var(--border));
+  --primary-shadow: color-mix(in srgb, var(--primary) 34%, transparent);
+
+  --secondary-soft: color-mix(in srgb, var(--secondary) 15%, transparent);
+  --secondary-border: color-mix(in srgb, var(--secondary) 54%, var(--border));
+  --secondary-shadow: color-mix(in srgb, var(--secondary) 32%, transparent);
+
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --accent-border: color-mix(in srgb, var(--accent) 56%, var(--border));
+  --accent-shadow: color-mix(in srgb, var(--accent) 34%, transparent);
+
+  --danger-soft: color-mix(in srgb, var(--danger) 16%, transparent);
+  --danger-border: color-mix(in srgb, var(--danger) 54%, var(--border));
+  --danger-shadow: color-mix(in srgb, var(--danger) 30%, transparent);
+
+  --success-soft: color-mix(in srgb, var(--success) 14%, transparent);
+  --success-border: color-mix(in srgb, var(--success) 48%, var(--border));
+
+  --backdrop: color-mix(in srgb, var(--bg) 82%, transparent);
+  --parchment-raised: color-mix(in srgb, var(--parchment) 92%, var(--ink));
+  --parchment-rule: color-mix(in srgb, var(--ink) 16%, transparent);
+  --parchment-muted: color-mix(in srgb, var(--ink) 72%, var(--parchment));
+
+  /* Typography Families */
+  --font-display: 'Rajdhani', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-journal: 'Special Elite', 'Courier New', monospace;
+
+  /* 4px-based spacing scale, aligned to the 8px grid */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+
+  /* Type scale */
+  --text-body: 0.875rem;
+  --text-sm: 0.8rem;
+  --text-label: 0.78rem;
+  --text-heading: 1.06rem;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-card: 14px;
+  --radius-tile: 16px;
+  --radius-pill: 999px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 160ms;
+  --dur-med: 260ms;
+  --dur-slow: 380ms;
+
+  /* Compact Layout */
+  --max-width: 1080px;
+  --bottom-nav-h: 58px;
+}
