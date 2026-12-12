@@ -28,7 +28,7 @@ const NAV_ITEMS: { id: ScreenId; label: string; icon: typeof Compass }[] = [
   { id: 'stats', label: 'Stats', icon: BarChart3 },
   { id: 'vault', label: 'Vault', icon: Coins },
   { id: 'forge', label: 'Forge', icon: Hammer },
-  { id: 'journal', label: 'Journal', icon: BookOpen },
+  { id: 'log', label: 'XP Log', icon: BookOpen },
 ];
 
 export function Navbar({
@@ -74,9 +74,20 @@ export function Navbar({
           <div className="header-actions">
             <div
               className="mini-level-pill"
-              title={`Level ${player.level}: ${player.xp} / ${player.xpToNext} XP`}
+              title={
+                player.lastDecay
+                  ? `Level down took ${player.lastDecay.xpLost} XP and ${player.lastDecay.coinsLost} coins`
+                  : `Level ${player.level}: ${player.xp} / ${player.xpToNext} XP`
+              }
+              style={player.lastDecay ? { borderColor: 'var(--danger)' } : undefined}
             >
-              <span className="mono" style={{ color: 'var(--primary-glow)', fontWeight: 700 }}>
+              <span
+                className="mono"
+                style={{
+                  color: player.lastDecay ? 'var(--danger)' : 'var(--primary-glow)',
+                  fontWeight: 700,
+                }}
+              >
                 Lv {player.level}
               </span>
               <div className="mini-level-bar" aria-hidden="true">

@@ -12,6 +12,8 @@ export function PlayerHeader({ player, onToggleStreakRisk }: PlayerHeaderProps) 
   const safeTarget = Math.max(1, target);
   const targetPct = Math.min(100, Math.round((current / safeTarget) * 100));
   const remainingTarget = Math.max(0, Number((safeTarget - current).toFixed(1)));
+  const decay = player.lastDecay;
+  const danger = { color: 'var(--danger)' } as const;
 
   return (
     <section
@@ -22,13 +24,27 @@ export function PlayerHeader({ player, onToggleStreakRisk }: PlayerHeaderProps) 
       <div className="avatar-wrap">
         <div className="avatar-ring" aria-hidden="true">
           <Shield size={20} />
-          <span className="level-badge">Lv {player.level}</span>
+          <span
+            className="level-badge"
+            style={
+              decay
+                ? { borderColor: 'var(--danger)', color: 'var(--danger)', boxShadow: '0 0 12px var(--danger-shadow)' }
+                : undefined
+            }
+          >
+            Lv {player.level}
+          </span>
         </div>
         <div>
           <h1 style={{ fontSize: '1.12rem' }}>{player.rankTitle}</h1>
           <p className="muted" style={{ fontSize: '0.76rem' }}>
             {player.name} · {remainingXp} XP to Lv {player.level + 1}
           </p>
+          {decay && (
+            <p className="mono" style={{ fontSize: '0.7rem', fontWeight: 700, ...danger }}>
+              LEVEL DOWN · −{decay.xpLost} XP · −{decay.coinsLost} COINS
+            </p>
+          )}
         </div>
       </div>
 
@@ -91,10 +107,16 @@ export function PlayerHeader({ player, onToggleStreakRisk }: PlayerHeaderProps) 
           </span>
         </button>
 
-        <div className="stat-pill stat-pill-coins" aria-label={`${player.coins} gold coins`}>
+        <div
+          className="stat-pill stat-pill-coins"
+          aria-label={`${player.coins} gold coins`}
+          style={decay ? { ...danger, borderColor: 'var(--danger)' } : undefined}
+        >
           <Coins size={16} aria-hidden="true" />
           <span className="mono">{player.coins}</span>
-          <span className="muted" style={{ fontSize: '0.75rem' }}>COINS</span>
+          <span className="muted" style={{ fontSize: '0.75rem', ...(decay ? danger : null) }}>
+            COINS
+          </span>
         </div>
       </div>
     </section>

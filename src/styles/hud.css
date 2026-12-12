@@ -275,6 +275,36 @@ body::after {
   flex: 1 1 140px;
 }
 
+.cheat-busy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-block-start: 10px;
+  border-block-start: 1px dashed color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.cheat-busy-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.cheat-busy-head .muted {
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+}
+
+.cheat-busy-hint {
+  font-size: 0.66rem;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
 .hub-note {
   font-size: 0.68rem;
   letter-spacing: 0.1em;

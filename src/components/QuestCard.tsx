@@ -1,11 +1,10 @@
 import {
-  BookOpen,
   Brain,
   Check,
   Clock,
+  Coins,
   Dumbbell,
   Edit3,
-  Flame,
   Undo2,
   Gift,
   Lock,
@@ -15,7 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { CategoryKey, Quest } from '../types';
-import { CATEGORY_META, canClaimQuest, questCoins, questProgress, questXp } from '../utils/quest';
+import { CATEGORY_META, canClaimQuest, formatDeadline, questCoins, questProgress, questXp } from '../utils/quest';
 
 interface QuestCardProps {
   quest: Quest;
@@ -36,8 +35,7 @@ const CATEGORY_ICON: Record<CategoryKey, typeof Brain> = {
   creativity: Palette,
   communication: MessageSquare,
   fitness: Dumbbell,
-  study: BookOpen,
-  discipline: Flame,
+  earnings: Coins,
 };
 
 const STATUS_LABEL: Record<Quest['status'], string> = {
@@ -100,7 +98,7 @@ export function QuestCard({
           {projectTitle && <span className="tile-project">▣ {projectTitle}</span>}
           {quest.deadline && (
             <span>
-              <Clock size={10} aria-hidden="true" /> {quest.deadline}
+              <Clock size={10} aria-hidden="true" /> {formatDeadline(quest.deadline)}
             </span>
           )}
         </div>

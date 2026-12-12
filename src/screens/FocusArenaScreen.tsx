@@ -88,6 +88,8 @@ function calcCredits(opts: {
   productivity: ProductivityLevel;
 }) {
   if (opts.isFull) {
+    // A full session that finishes a quest pays no extra prize: only the quest reward.
+    if (opts.linked) return { xp: 0, coins: 0 };
     return {
       xp: Math.max(5, Math.round(opts.planned * 1.2)),
       coins: Math.max(3, Math.round(opts.planned * 0.8)),
@@ -126,6 +128,9 @@ export function FocusArenaScreen({
   const [scene, setScene] = useState<FocusScene>('dungeon');
   const [aim, setAim] = useState('');
   const [rewardText, setRewardText] = useState('');
+  const [customXp, setCustomXp] = useState('');
+  const [customCoins, setCustomCoins] = useState('');
+  const [useReward, setUseReward] = useState(true);
 
   const plannedMinutes =
     preset === '25' ? 25 : preset === '50' ? 50 : preset === '2' ? 2 : Math.max(1, customMin);
@@ -160,6 +165,20 @@ export function FocusArenaScreen({
   useEffect(() => {
     if (phase === 'setup') setSecondsLeft(plannedMinutes * 60);
   }, [plannedMinutes, phase]);
+
+  // Default reward text from the Forge's focus rules when nothing is typed.
+  useEffect(() => {
+    if (phase !== 'setup') return;
+    if (rewardText.trim() !== '') return;
+    const key = plannedMinutes >= 50 ? '50' : plannedMinutes >= 25 ? '25' : '';
+    const rule =
+      state.forgeRules.find(
+        (r) => /focus/i.test(r.triggerLabel) && (key ? r.triggerLabel.includes(key) : true)
+      ) ??
+      state.forgeRules.find((r) => /focus/i.test(r.triggerLabel)) ??
+      state.forgeRules[0];
+    if (rule?.rewardTitle) setRewardText(rule.rewardTitle);
+  }, [preset, plannedMinutes, phase, state.forgeRules]);
 
   const totalSec = plannedMinutes * 60;
   const elapsedSec = Math.max(0, totalSec - secondsLeft);
@@ -227,15 +246,25 @@ export function FocusArenaScreen({
 
   const handleAcceptSettlement = () => {
     if (!settlement || !settlementCredits) return;
+    const finalXp = useReward
+      ? customXp.trim() !== ''
+        ? Math.max(0, Number(customXp) || 0)
+        : settlementCredits.xp
+      : 0;
+    const finalCoins = useReward
+      ? customCoins.trim() !== ''
+        ? Math.max(0, Number(customCoins) || 0)
+        : settlementCredits.coins
+      : 0;
     onBankSession({
       minutesCompleted: settlement.completedMin,
       plannedMinutes,
       isFull: settlement.isFull,
-      xp: settlementCredits.xp,
-      coins: settlementCredits.coins,
+      xp: finalXp,
+      coins: finalCoins,
       questId: selectedQuestId || undefined,
       focusName: isFreeFocus ? aim.trim() : undefined,
-      rewardAllocated: rewardText.trim() || undefined,
+      rewardAllocated: useReward ? rewardText.trim() || undefined : undefined,
       productivity: settlement.productivity,
       subtaskIds: settlement.isFull ? undefined : settlement.subtaskIds,
     });
@@ -399,15 +428,52 @@ export function FocusArenaScreen({
                 </div>
 
                 {isFreeFocus && (
-                  <label className="focus-field" style={{ marginBlockStart: '10px' }}>
-                    <span>Reward allocated to this block</span>
-                    <input
-                      type="text"
-                      placeholder="e.g., 20 min gaming after this"
-                      value={rewardText}
-                      onChange={(e) => setRewardText(e.target.value)}
-                    />
-                  </label>
+                  <>
+                    <label className="focus-field" style={{ marginBlockStart: '10px' }}>
+                      <span>Reward allocated to this block</span>
+                      <input
+                        type="text"
+                        placeholder="e.g., 20 min gaming after this"
+                        value={rewardText}
+                        disabled={!useReward}
+                        onChange={(e) => setRewardText(e.target.value)}
+                      />
+                    </label>
+
+                    <div className="grid-equal-2" style={{ gap: '10px', marginBlockStart: '10px' }}>
+                      <label className="focus-field">
+                        <span>Custom XP (optional)</span>
+                        <input
+                          type="number"
+                          min={0}
+                          placeholder="auto"
+                          value={customXp}
+                          disabled={!useReward}
+                          onChange={(e) => setCustomXp(e.target.value)}
+                        />
+                      </label>
+                      <label className="focus-field">
+                        <span>Custom coins (optional)</span>
+                        <input
+                          type="number"
+                          min={0}
+                          placeholder="auto"
+                          value={customCoins}
+                          disabled={!useReward}
+                          onChange={(e) => setCustomCoins(e.target.value)}
+                        />
+                      </label>
+                    </div>
+
+                    <label className="focus-field" style={{ marginBlockStart: '10px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <input
+                        type="checkbox"
+                        checked={useReward}
+                        onChange={(e) => setUseReward(e.target.checked)}
+                      />
+                      <span>Include this reward (uncheck for no reward)</span>
+                    </label>
+                  </>
                 )}
               </div>
 
@@ -452,11 +518,22 @@ export function FocusArenaScreen({
               <div className="focus-launch-bar">
                 <div>
                   <p style={{ fontWeight: 600 }}>
-                    Full session:{' '}
-                    <span style={{ color: 'var(--accent)' }}>
-                      {rewardText.trim() || (plannedMinutes >= 50 ? '30 min break' : 'Coffee break')} +{' '}
-                      {fullCredits.xp} XP · {fullCredits.coins} coins
-                    </span>
+                    {isFreeFocus ? (
+                      <>
+                        Full session:{' '}
+                        <span style={{ color: 'var(--accent)' }}>
+                          {(useReward ? rewardText.trim() : '') || (useReward ? (plannedMinutes >= 50 ? '30 min break' : 'Coffee break') : 'No reward')} +{' '}
+                          {(useReward ? (customXp.trim() !== '' ? Number(customXp) || 0 : fullCredits.xp) : 0)} XP · {(useReward ? (customCoins.trim() !== '' ? Number(customCoins) || 0 : fullCredits.coins) : 0)} coins
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        Full session:{' '}
+                        <span style={{ color: 'var(--accent)' }}>
+                          no extra prize — the quest's own XP and coins are the reward
+                        </span>
+                      </>
+                    )}
                   </p>
                   <p className="muted" style={{ fontSize: '0.82rem' }}>
                     Quit early: free focus gives partial credit. A linked quest gives none.
@@ -667,8 +744,10 @@ export function FocusArenaScreen({
               <span className="pill pill-cyan mono">
                 <Coins size={14} aria-hidden="true" />+{settlementCredits.coins} COINS
               </span>
-              {settlement.isFull && linkedQuest && (
-                <span className="pill pill-violet">Quest marked finished · claim its reward in Quests</span>
+                              {settlement.isFull && linkedQuest && (
+                <span className="pill pill-violet">
+                  Quest marked finished · no extra prize · claim its reward in Quests
+                </span>
               )}
             </div>
 

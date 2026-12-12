@@ -152,7 +152,7 @@ export function RewardDropModal({ payload, onClose, onClaimNow }: RewardDropModa
                 alignItems: 'center',
               }}
             >
-              <span className="pill pill-gold">{payload.bonusDrop.rarity} DROP UNLOCKED</span>
+              <span className="pill pill-gold">BONUS DROP UNLOCKED</span>
               <p style={{ fontWeight: 700, fontSize: '1.05rem' }}>{payload.bonusDrop.title}</p>
               <p className="muted" style={{ fontSize: '0.8rem' }}>
                 {payload.bonusDrop.description}

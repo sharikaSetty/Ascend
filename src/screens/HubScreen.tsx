@@ -13,8 +13,9 @@ import {
 import { ActivityTimeline } from '../components/ActivityTimeline';
 import { QuestCard } from '../components/QuestCard';
 import { StatRadar } from '../components/StatRadar';
-import { AppState, CategoryKey, ScreenId } from '../types';
+import { AppState, ScreenId } from '../types';
 import { CHEAT_STREAK_GOAL, todayKey } from '../utils/quest';
+import { todayIso } from '../utils/decay';
 
 interface HubScreenProps {
   state: AppState;
@@ -24,9 +25,10 @@ interface HubScreenProps {
   onClaimQuestReward: (id: string) => void;
   onToggleSubtask: (questId: string, subtaskId: string) => void;
   onStartFocus: (questId?: string, quickTwoMin?: boolean) => void;
-  onMarkSatisfiedDay: (category: CategoryKey, note: string) => void;
+  onMarkSatisfiedDay: (note: string) => void;
   onUnmarkSatisfiedDay: () => void;
-  onUseCheatDay: () => void;
+  onMarkBusyDay: () => void;
+  onUnmarkBusyDay: () => void;
 }
 
 export function HubScreen({
@@ -39,9 +41,9 @@ export function HubScreen({
   onStartFocus,
   onMarkSatisfiedDay,
   onUnmarkSatisfiedDay,
-  onUseCheatDay,
+  onMarkBusyDay,
+  onUnmarkBusyDay,
 }: HubScreenProps) {
-  const [boostCat, setBoostCat] = useState<CategoryKey>('cognitive');
   const [boostNote, setBoostNote] = useState('');
 
   const priorityWeight = { high: 0, medium: 1, low: 2 };
@@ -59,11 +61,11 @@ export function HubScreen({
 
   const satisfiedToday = state.player.lastSatisfiedDate === todayKey();
   const streak = state.player.satisfiedStreak;
-  const cheatReady = state.player.cheatDaysAvailable > 0;
+  const busyToday = state.busyDays.includes(todayIso());
 
   const handleBoost = (e: React.FormEvent) => {
     e.preventDefault();
-    onMarkSatisfiedDay(boostCat, boostNote);
+    onMarkSatisfiedDay(boostNote);
     setBoostNote('');
   };
 
@@ -118,7 +120,7 @@ export function HubScreen({
               CHEAT DAY
             </span>
             <span className="mono cheat-count">
-              {state.player.cheatDaysAvailable} ready · {state.player.cheatDaysUsed} used
+              {state.player.cheatDaysAvailable} ready to rest
             </span>
           </div>
 
@@ -157,14 +159,14 @@ export function HubScreen({
             </span>
           </div>
 
-          {cheatReady ? (
-            <div className="cheat-actions">
+          {busyToday ? (
+            <div className="cheat-done">
               <span className="pill pill-gold">
                 <CalendarCheck size={12} aria-hidden="true" />
-                CHEAT DAY UNLOCKED
+                TODAY IS A BUSY DAY · VALID, NO XP
               </span>
-              <button type="button" className="btn-claim" onClick={onUseCheatDay}>
-                Take Cheat Day
+              <button type="button" className="tile-action" onClick={() => onUnmarkBusyDay()}>
+                Remove busy day
               </button>
             </div>
           ) : satisfiedToday ? (
@@ -173,24 +175,13 @@ export function HubScreen({
                 <CalendarCheck size={12} aria-hidden="true" />
                 TODAY MARKED SATISFIED
               </span>
-              <button type="button" className="tile-action" onClick={onUnmarkSatisfiedDay}>
+              <button type="button" className="tile-action" onClick={() => onUnmarkSatisfiedDay()}>
                 Remove today’s day
               </button>
             </div>
           ) : (
             <form onSubmit={handleBoost} className="cheat-form">
               <div className="cheat-form-row">
-                <select
-                  aria-label="Category to award points"
-                  value={boostCat}
-                  onChange={(e) => setBoostCat(e.target.value as CategoryKey)}
-                >
-                  {Object.values(state.categories).map((c) => (
-                    <option key={c.key} value={c.key}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
                 <input
                   type="text"
                   placeholder="One-line win (optional)"
@@ -204,6 +195,28 @@ export function HubScreen({
                 Satisfied with today · +15 XP
               </button>
             </form>
+          )}
+
+          {!busyToday && (
+            <div className="cheat-busy">
+              <div className="cheat-busy-head">
+                <span className="mono">BUSY DAY</span>
+                <span className="muted">valid day · no XP · no level down</span>
+              </div>
+              <button
+                type="button"
+                className="btn-claim"
+                onClick={onMarkBusyDay}
+                disabled={satisfiedToday}
+              >
+                {satisfiedToday
+                  ? 'TODAY IS SATISFIED · BUSY IS BLOCKED'
+                  : 'Mark today busy · no XP, day stays valid'}
+              </button>
+              <p className="cheat-busy-hint mono">
+                ONE MARK PER DAY · REMOVE IT ANY TIME BEFORE MIDNIGHT
+              </p>
+            </div>
           )}
         </section>
       </div>
@@ -232,7 +245,7 @@ export function HubScreen({
           <div className="xp-fill xp-fill-cyan" style={{ inlineSize: `${goalPct}%` }} />
         </div>
         <div className="goal-foot mono muted">
-          <span>All six life categories added together</span>
+          <span>All five life categories added together</span>
           <span>
             {state.player.overallGoal.currentXp.toLocaleString()} / {state.player.overallGoal.targetXp.toLocaleString()} XP
           </span>
@@ -249,7 +262,7 @@ export function HubScreen({
           </p>
           <p>
             <strong>XP bar:</strong> every XP you earn from quests, focus sessions and check-ins adds
-            to it. It is the sum of all six life categories, so small tasks in any category move the
+            to it. It is the sum of all five life categories, so small tasks in any category move the
             same bar.
           </p>
           <p>
@@ -257,8 +270,8 @@ export function HubScreen({
             quests add a milestone. Use it as a proof wall, not as a score.
           </p>
           <p>
-            <strong>Your job:</strong> keep the bar moving every week and set the title and target in
-            the Forge screen. A goal with no target XP is just a wish.
+            <strong>Your job:</strong> keep the bar moving every week. The target XP is the sum of all
+            quest reward XP and updates on its own.
           </p>
         </details>
       </section>
@@ -314,9 +327,9 @@ export function HubScreen({
           <section className="card" aria-label="Recent activity">
             <div className="section-head">
               <h2 className="section-title">Recent Activity</h2>
-              <button type="button" className="btn-ghost" onClick={() => onNavigate('journal')}>
+              <button type="button" className="btn-ghost" onClick={() => onNavigate('log')}>
                 <BookOpen size={15} aria-hidden="true" />
-                Journal
+                XP Log
               </button>
             </div>
             <ActivityTimeline activities={state.activities} limit={4} />

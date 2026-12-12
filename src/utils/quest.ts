@@ -23,20 +23,14 @@ export const CATEGORY_META: Record<CategoryKey, CategoryMeta> = {
     deep: 'var(--hud-blue-deep)',
     spark: 'M1 16 L9 9 L15 13 L23 5 L31 11 L39 7 L47 12 L55 4 L63 8',
   },
-  study: {
-    label: 'Study',
-    tint: 'var(--hud-teal)',
-    deep: 'var(--hud-teal-deep)',
-    spark: 'M1 15 L9 14 L17 8 L25 12 L33 6 L41 10 L49 5 L57 9 L63 6',
-  },
   creativity: {
     label: 'Creativity',
     tint: 'var(--hud-violet)',
     deep: 'var(--hud-violet-deep)',
     spark: 'M1 17 L8 13 L14 16 L21 7 L28 11 L35 4 L42 12 L49 8 L56 13 L63 5',
   },
-  discipline: {
-    label: 'Discipline',
+  earnings: {
+    label: 'Earnings',
     tint: 'var(--hud-amber)',
     deep: 'var(--hud-amber-deep)',
     spark: 'M1 18 L9 15 L16 9 L24 13 L31 6 L39 10 L46 5 L54 11 L63 7',
@@ -68,7 +62,19 @@ export function questXp(quest: Quest): number {
 }
 
 export function questCoins(quest: Quest): number {
-  return quest.difficulty === 'E' ? 55 : quest.difficulty === 'M' ? 25 : 12;
+  const base = quest.difficulty === 'E' ? 55 : quest.difficulty === 'M' ? 25 : 12;
+  return base + (quest.coinsReward ?? 0);
+}
+
+/** Formats a deadline value. ISO dates (YYYY-MM-DD) become a readable date. */
+export function formatDeadline(value: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const d = new Date(value + 'T00:00:00');
+    if (!Number.isNaN(d.getTime())) {
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    }
+  }
+  return value;
 }
 
 export function canClaimQuest(quest: Quest): boolean {
@@ -77,4 +83,9 @@ export function canClaimQuest(quest: Quest): boolean {
 
 export function todayKey(date = new Date()): string {
   return date.toISOString().slice(0, 10);
+}
+
+/** The current month, as YYYY-MM. Used by the monthly category targets. */
+export function monthKey(date = new Date()): string {
+  return date.toISOString().slice(0, 7);
 }

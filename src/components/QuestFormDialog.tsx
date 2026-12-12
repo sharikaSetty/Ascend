@@ -1,29 +1,36 @@
 import { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
-import { CategoryKey, Difficulty, Priority, Project, Quest, QuestType, Subtask } from '../types';
+import { CategoryKey, Difficulty, ForgeRule, Priority, Project, Quest, QuestType, Subtask } from '../types';
 
 interface QuestFormDialogProps {
   open: boolean;
   editingQuest: Quest | null;
   projects: Project[];
+  forgeRules?: ForgeRule[];
   presetProjectId?: string;
   onClose: () => void;
   onSave: (data: Omit<Quest, 'id' | 'createdAt' | 'status'>, existingId?: string) => void;
 }
 
 const CATEGORIES: { key: CategoryKey; label: string }[] = [
-  { key: 'cognitive', label: 'Cognitive' },
   { key: 'creativity', label: 'Creativity' },
-  { key: 'communication', label: 'Communication' },
   { key: 'fitness', label: 'Fitness' },
-  { key: 'study', label: 'Study' },
-  { key: 'discipline', label: 'Discipline' },
+  { key: 'cognitive', label: 'Cognitive' },
+  { key: 'communication', label: 'Communication' },
+  { key: 'earnings', label: 'Earnings' },
 ];
+
+function forgeDefaultReward(difficulty: Difficulty, forgeRules?: ForgeRule[]): string {
+  const word = difficulty === 'S' ? 'small' : difficulty === 'M' ? 'medium' : 'epic';
+  const rule = (forgeRules ?? []).find((r) => r.triggerLabel.toLowerCase().includes(word));
+  return rule?.rewardTitle ?? (forgeRules && forgeRules.length ? forgeRules[0].rewardTitle : 'Short break');
+}
 
 export function QuestFormDialog({
   open,
   editingQuest,
   projects,
+  forgeRules,
   presetProjectId,
   onClose,
   onSave,
@@ -37,7 +44,8 @@ export function QuestFormDialog({
   const [category, setCategory] = useState<CategoryKey>('cognitive');
   const [motivation, setMotivation] = useState('');
   const [rewardText, setRewardText] = useState('');
-  const [deadline, setDeadline] = useState('Due today');
+  const [coinsReward, setCoinsReward] = useState('');
+  const [deadline, setDeadline] = useState(() => new Date().toISOString().slice(0, 10));
   const [projectId, setProjectId] = useState('');
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [newSubtask, setNewSubtask] = useState('');
@@ -51,7 +59,12 @@ export function QuestFormDialog({
       setCategory(editingQuest.category);
       setMotivation(editingQuest.motivation);
       setRewardText(editingQuest.rewardText);
-      setDeadline(editingQuest.deadline);
+      setCoinsReward(editingQuest.coinsReward ? String(editingQuest.coinsReward) : '');
+      setDeadline(
+        /^\d{4}-\d{2}-\d{2}$/.test(editingQuest.deadline)
+          ? editingQuest.deadline
+          : new Date().toISOString().slice(0, 10)
+      );
       setProjectId(editingQuest.projectId ?? '');
       setSubtasks(editingQuest.subtasks);
     } else {
@@ -61,8 +74,9 @@ export function QuestFormDialog({
       setPriority('medium');
       setCategory('cognitive');
       setMotivation('');
-      setRewardText('10 min break');
-      setDeadline('Due today');
+      setRewardText('');
+      setCoinsReward('');
+      setDeadline(new Date().toISOString().slice(0, 10));
       setProjectId(presetProjectId ?? '');
       setSubtasks([]);
     }
@@ -99,6 +113,7 @@ export function QuestFormDialog({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
+    const finalReward = rewardText.trim() || forgeDefaultReward(difficulty, forgeRules);
     onSave(
       {
         title: title.trim(),
@@ -107,8 +122,9 @@ export function QuestFormDialog({
         priority,
         category,
         motivation: motivation.trim() || 'Compounds daily discipline and momentum.',
-        rewardText: rewardText.trim() || 'Short break',
-        deadline: deadline.trim() || 'Due today',
+        rewardText: finalReward,
+        coinsReward: coinsReward.trim() ? Math.max(0, Math.round(Number(coinsReward))) : undefined,
+        deadline: deadline || new Date().toISOString().slice(0, 10),
         projectId: projectId || undefined,
         claimed: editingQuest?.claimed ?? false,
         subtasks,
@@ -220,7 +236,7 @@ export function QuestFormDialog({
               <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>Custom Reward</span>
               <input
                 type="text"
-                placeholder="e.g., Favourite snack"
+                placeholder={`e.g., ${forgeDefaultReward(difficulty, forgeRules)}`}
                 value={rewardText}
                 onChange={(e) => setRewardText(e.target.value)}
               />
@@ -229,13 +245,23 @@ export function QuestFormDialog({
             <label style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>Deadline</span>
               <input
-                type="text"
-                placeholder="e.g., Due today, Dec 14"
+                type="date"
                 value={deadline}
                 onChange={(e) => setDeadline(e.target.value)}
               />
             </label>
           </div>
+
+          <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxWidth: '220px' }}>
+            <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>Coins reward (optional)</span>
+            <input
+              type="number"
+              min={0}
+              placeholder="e.g., 10"
+              value={coinsReward}
+              onChange={(e) => setCoinsReward(e.target.value)}
+            />
+          </label>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>

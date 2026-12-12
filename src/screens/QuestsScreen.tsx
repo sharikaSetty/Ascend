@@ -24,6 +24,7 @@ interface QuestsScreenProps {
   onStartTiny: (questId: string) => void;
   onAddProject: (p: Omit<Project, 'id' | 'createdAt'>) => void;
   onDeleteProject: (id: string) => void;
+  onCompleteProject: (id: string) => void;
 }
 
 const PRIORITY_RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
@@ -40,6 +41,7 @@ export function QuestsScreen({
   onStartTiny,
   onAddProject,
   onDeleteProject,
+  onCompleteProject,
 }: QuestsScreenProps) {
   const [view, setView] = useState<'quests' | 'projects'>('quests');
 
@@ -59,6 +61,9 @@ export function QuestsScreen({
   const [projectDesc, setProjectDesc] = useState('');
   const [projectDeadline, setProjectDeadline] = useState('Dec 31, 2026');
   const [projectCategory, setProjectCategory] = useState<CategoryKey>('creativity');
+  const [projectRewardTitle, setProjectRewardTitle] = useState('');
+  const [projectRewardNote, setProjectRewardNote] = useState('');
+  const [projectRewardCoins, setProjectRewardCoins] = useState(100);
   const [projectCatFilter, setProjectCatFilter] = useState<'all' | CategoryKey>('all');
 
   const visibleProjects = state.projects.filter((p) =>
@@ -115,9 +120,20 @@ export function QuestsScreen({
         projectDesc.trim() || 'No description yet. Add the proof this project must produce.',
       deadline: projectDeadline.trim() || 'No deadline',
       category: projectCategory,
+      bigReward:
+        projectRewardTitle.trim()
+          ? {
+              title: projectRewardTitle.trim(),
+              note: projectRewardNote.trim(),
+              coins: Math.max(1, Math.round(projectRewardCoins)),
+            }
+          : undefined,
     });
     setProjectTitle('');
     setProjectDesc('');
+    setProjectRewardTitle('');
+    setProjectRewardNote('');
+    setProjectRewardCoins(100);
     setProjectFormOpen(false);
   };
 
@@ -371,6 +387,35 @@ export function QuestsScreen({
                   </select>
                 </label>
               </div>
+              <label>
+                <span>Big reward title (earned when finished)</span>
+                <input
+                  type="text"
+                  placeholder="e.g., Portfolio launch dinner"
+                  value={projectRewardTitle}
+                  onChange={(e) => setProjectRewardTitle(e.target.value)}
+                />
+              </label>
+              <div className="project-form-grid">
+                <label>
+                  <span>Big reward note</span>
+                  <input
+                    type="text"
+                    placeholder="What it is spent on"
+                    value={projectRewardNote}
+                    onChange={(e) => setProjectRewardNote(e.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>Big reward coins</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={projectRewardCoins || ''}
+                    onChange={(e) => setProjectRewardCoins(Math.max(0, Number(e.target.value) || 0))}
+                  />
+                </label>
+              </div>
               <button type="submit" className="btn-primary">
                 <FolderPlus size={15} aria-hidden="true" />
                 Create Project
@@ -394,6 +439,7 @@ export function QuestsScreen({
                   if (projectFilter === p.id) setProjectFilter('all');
                   onDeleteProject(p.id);
                 }}
+                onComplete={() => onCompleteProject(p.id)}
               />
             ))}
             {visibleProjects.length === 0 && (
@@ -409,6 +455,7 @@ export function QuestsScreen({
         open={dialogOpen}
         editingQuest={editingQuest}
         projects={state.projects}
+        forgeRules={state.forgeRules}
         presetProjectId={presetProjectId}
         onClose={() => {
           setDialogOpen(false);

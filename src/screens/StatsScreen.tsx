@@ -5,6 +5,7 @@ import { Heatmap } from '../components/Heatmap';
 import { Sparkline } from '../components/Sparkline';
 import { StatRadar } from '../components/StatRadar';
 import { AppState } from '../types';
+import { decayState, todayIso } from '../utils/decay';
 
 interface StatsScreenProps {
   state: AppState;
@@ -125,7 +126,7 @@ export function StatsScreen({ state, onUpdateNextMonthGoal }: StatsScreenProps) 
                   Category Trackers
                 </h3>
                 <span className="muted" style={{ fontSize: '0.8rem' }}>
-                  6 connected domains
+                  5 connected domains
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -147,7 +148,8 @@ export function StatsScreen({ state, onUpdateNextMonthGoal }: StatsScreenProps) 
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span style={{ fontWeight: 700 }}>{cat.label}</span>
                         <span className="mono" style={{ fontSize: '0.8rem', color: 'var(--secondary)' }}>
-                          Lv {cat.level} · {cat.xp}/{cat.nextXp} XP
+                          Lv {cat.level} · {cat.xp}/{cat.nextXp} XP · Month {cat.monthly.xp}/
+                          {cat.monthly.targetXp} XP
                         </span>
                       </div>
                       <div className="xp-track">
@@ -179,7 +181,11 @@ export function StatsScreen({ state, onUpdateNextMonthGoal }: StatsScreenProps) 
                   Activity Heatmap
                 </h3>
               </div>
-              <Heatmap days={state.heatmapDays} />
+              <Heatmap
+                days={state.heatmapDays}
+                inactiveDays={decayState(state.player, todayIso(), state.busyDays).inactiveDays}
+                busyDays={state.busyDays}
+              />
             </section>
 
             <section className="card" aria-label="Weekly progress chart">

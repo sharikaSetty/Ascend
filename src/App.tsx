@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { InactiveBanner } from './components/InactiveBanner';
+import { LevelDownModal } from './components/LevelDownModal';
 import { LevelUpOverlay } from './components/LevelUpOverlay';
 import { Navbar } from './components/Navbar';
 import { PlayerHeader } from './components/PlayerHeader';
@@ -6,7 +8,7 @@ import { RewardDropModal } from './components/RewardDropModal';
 import { FocusArenaScreen } from './screens/FocusArenaScreen';
 import { ForgeScreen } from './screens/ForgeScreen';
 import { HubScreen } from './screens/HubScreen';
-import { JournalScreen } from './screens/JournalScreen';
+import { LogScreen } from './screens/LogScreen';
 import { QuestsScreen } from './screens/QuestsScreen';
 import { StatsScreen } from './screens/StatsScreen';
 import { VaultScreen } from './screens/VaultScreen';
@@ -17,8 +19,11 @@ import { sfx } from './utils/sound';
 export function App() {
   const {
     state,
+    decay,
     rewardDrop,
     setRewardDrop,
+    decayRecap,
+    setDecayRecap,
     levelUpTo,
     setLevelUpTo,
     floatingXps,
@@ -33,19 +38,24 @@ export function App() {
     claimQuestReward,
     bankFocusSession,
     claimReward,
+    claimEarnedReward,
     markSatisfiedDay,
     unmarkSatisfiedDay,
-    useCheatDay,
-    addJournalNote,
-    addPrinciple,
+    markBusyDay,
+    unmarkBusyDay,
+    addMoney,
+    recordSpend,
+    deleteSpend,
+    deleteBigReward,
     addProject,
     deleteProject,
+    completeProject,
     updateForgeRule,
     addForgeRule,
     updateRules,
-    updateOverallGoal,
     updateMonthlyTarget,
     updateNextMonthGoal,
+    setCategoryMonthlyTarget,
     resetDemoData,
   } = useAppState();
 
@@ -87,6 +97,8 @@ export function App() {
       <main className="app-main">
         <PlayerHeader player={state.player} onToggleStreakRisk={toggleStreakRisk} />
 
+        <InactiveBanner decay={decay} />
+
         {activeScreen === 'hub' && (
           <HubScreen
             state={state}
@@ -98,7 +110,8 @@ export function App() {
             onStartFocus={handleStartFocus}
             onMarkSatisfiedDay={markSatisfiedDay}
             onUnmarkSatisfiedDay={unmarkSatisfiedDay}
-            onUseCheatDay={useCheatDay}
+            onMarkBusyDay={markBusyDay}
+            onUnmarkBusyDay={unmarkBusyDay}
           />
         )}
 
@@ -115,6 +128,7 @@ export function App() {
             onStartTiny={(id) => handleStartFocus(id, true)}
             onAddProject={addProject}
             onDeleteProject={deleteProject}
+            onCompleteProject={completeProject}
           />
         )}
 
@@ -133,7 +147,16 @@ export function App() {
         )}
 
         {activeScreen === 'vault' && (
-          <VaultScreen state={state} onClaimReward={claimReward} />
+          <VaultScreen
+            state={state}
+            onClaimQuestReward={claimQuestReward}
+            onClaimEarnedReward={claimEarnedReward}
+            onClaimReward={claimReward}
+            onAddMoney={addMoney}
+            onRecordSpend={recordSpend}
+            onDeleteSpend={deleteSpend}
+            onDeleteBigReward={deleteBigReward}
+          />
         )}
 
         {activeScreen === 'forge' && (
@@ -142,19 +165,13 @@ export function App() {
             onUpdateForgeRule={updateForgeRule}
             onAddForgeRule={addForgeRule}
             onUpdateRules={updateRules}
-            onUpdateOverallGoal={updateOverallGoal}
             onUpdateMonthlyTarget={updateMonthlyTarget}
+            onSetCategoryTarget={setCategoryMonthlyTarget}
             onResetDemo={resetDemoData}
           />
         )}
 
-        {activeScreen === 'journal' && (
-          <JournalScreen
-            state={state}
-            onAddNote={addJournalNote}
-            onAddPrinciple={addPrinciple}
-          />
-        )}
+        {activeScreen === 'log' && <LogScreen state={state} />}
       </main>
 
       <RewardDropModal
@@ -166,6 +183,7 @@ export function App() {
         }}
       />
 
+      <LevelDownModal payload={decayRecap} onClose={() => setDecayRecap(null)} />
       <LevelUpOverlay level={levelUpTo} onDismiss={() => setLevelUpTo(null)} />
     </>
   );

@@ -572,6 +572,36 @@ textarea:hover:not(:disabled) {
   }
 }
 
+/* Inactive warning strip: stays on top on every screen and window size */
+.inactive-banner {
+  position: sticky;
+  inset-block-start: 58px;
+  z-index: 20;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px var(--space-4);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface) 92%, var(--danger));
+  box-shadow: 0 0 22px var(--danger-shadow);
+}
+
+.inactive-banner svg {
+  color: var(--danger);
+  flex-shrink: 0;
+}
+
+.inactive-banner-title {
+  font-weight: 700;
+  color: var(--danger);
+}
+
+.inactive-banner-text {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
 /* Main Content Container */
 .app-main {
   flex: 1;
@@ -1155,6 +1185,27 @@ textarea:hover:not(:disabled) {
 .heat-cell[data-level="2"] { background: color-mix(in srgb, var(--secondary) 48%, var(--surface)); }
 .heat-cell[data-level="3"] { background: color-mix(in srgb, var(--secondary) 72%, var(--surface)); }
 .heat-cell[data-level="4"] { background: var(--secondary); box-shadow: 0 0 9px var(--secondary-shadow); }
+
+/* Level decay states: warning days 9-10 in red, busy days in gold. */
+.heat-cell[data-state="warning"] {
+  background: var(--danger);
+  border-color: var(--danger);
+  box-shadow: 0 0 9px var(--danger-shadow);
+}
+.heat-cell[data-state="missed"] {
+  background: color-mix(in srgb, var(--danger) 16%, var(--surface));
+  border-color: var(--danger-border);
+}
+.heat-cell[data-state="busy"] {
+  background: color-mix(in srgb, var(--accent) 45%, var(--surface));
+  border-color: var(--accent-border);
+}
+
+/* Balance that is over the limit */
+.balance-over {
+  border: 2px solid var(--danger);
+  box-shadow: 0 0 16px var(--danger-shadow);
+}
 
 /* Glowing Vertical Chart Bars (matching shared HUD bar glow) */
 .hud-vbar-wrap {

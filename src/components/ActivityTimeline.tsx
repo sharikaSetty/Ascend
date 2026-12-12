@@ -15,10 +15,12 @@ export function ActivityTimeline({ activities, limit = 5 }: ActivityTimelineProp
         return <Timer size={13} aria-hidden="true" />;
       case 'reward':
         return <Gift size={13} aria-hidden="true" />;
-      case 'journal':
+      case 'checkin':
         return <BookOpen size={13} aria-hidden="true" />;
       case 'level':
         return <Sparkles size={13} aria-hidden="true" />;
+      case 'decay':
+        return <BookOpen size={13} aria-hidden="true" />;
       default:
         return <CheckCircle2 size={13} aria-hidden="true" />;
     }

@@ -10,9 +10,10 @@ interface ProjectCardProps {
   onSelect: () => void;
   onAddQuest: () => void;
   onDelete: () => void;
+  onComplete: () => void;
 }
 
-export function ProjectCard({ project, quests, active, onSelect, onAddQuest, onDelete }: ProjectCardProps) {
+export function ProjectCard({ project, quests, active, onSelect, onAddQuest, onDelete, onComplete }: ProjectCardProps) {
   const meta = CATEGORY_META[project.category];
   const total = quests.length;
   const done = quests.filter((q) => q.status === 'completed').length;
@@ -51,6 +52,13 @@ export function ProjectCard({ project, quests, active, onSelect, onAddQuest, onD
         Deadline · <span className="mono">{project.deadline}</span>
       </div>
 
+      {project.bigReward && (
+        <p className="muted" style={{ fontSize: '0.78rem', marginBlockStart: '6px' }}>
+          Big reward: {project.bigReward.title} (+{project.bigReward.coins} coins)
+          {project.bigRewardGranted ? ' · granted' : ''}
+        </p>
+      )}
+
       <div className="tile-spark project-spark">
         <Sparkline path={meta.spark} />
       </div>
@@ -74,6 +82,11 @@ export function ProjectCard({ project, quests, active, onSelect, onAddQuest, onD
           <Plus size={13} aria-hidden="true" />
           Quest
         </button>
+        {project.bigReward && !project.bigRewardGranted && (
+          <button type="button" className="tile-action" onClick={onComplete}>
+            Complete project
+          </button>
+        )}
       </div>
     </article>
   );

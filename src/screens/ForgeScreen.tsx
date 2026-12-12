@@ -1,34 +1,37 @@
 import { useState } from 'react';
-import { Calendar, Hammer, Plus, RotateCcw, Sliders, Target } from 'lucide-react';
-import { AppState, ForgeRule, PlayerProfile, Rarity } from '../types';
+import { Calendar, Hammer, Plus, RotateCcw, Sliders } from 'lucide-react';
+import { AppState, CategoryKey, ForgeRule, PlayerProfile } from '../types';
 
 interface ForgeScreenProps {
   state: AppState;
   onUpdateForgeRule: (rule: ForgeRule) => void;
   onAddForgeRule: (rule: Omit<ForgeRule, 'id'>) => void;
   onUpdateRules: (partial: Partial<AppState['rules']>) => void;
-  onUpdateOverallGoal: (title: string, targetXp: number) => void;
   onUpdateMonthlyTarget: (monthlyTarget: PlayerProfile['monthlyTarget']) => void;
+  onSetCategoryTarget: (key: CategoryKey, targetXp: number) => void;
   onResetDemo: () => void;
 }
+
+const CATEGORY_ORDER: CategoryKey[] = [
+  'creativity',
+  'fitness',
+  'cognitive',
+  'communication',
+  'earnings',
+];
 
 export function ForgeScreen({
   state,
   onUpdateForgeRule,
   onAddForgeRule,
   onUpdateRules,
-  onUpdateOverallGoal,
   onUpdateMonthlyTarget,
+  onSetCategoryTarget,
   onResetDemo,
 }: ForgeScreenProps) {
   const [newTrigger, setNewTrigger] = useState('');
   const [newReward, setNewReward] = useState('');
-  const [newRarity, setNewRarity] = useState<Rarity>('RARE');
   const [newChance, setNewChance] = useState(50);
-
-  const [goalTitle, setGoalTitle] = useState(state.player.overallGoal.title);
-  const [goalTargetXp, setGoalTargetXp] = useState(state.player.overallGoal.targetXp);
-  const [goalSaved, setGoalSaved] = useState(false);
 
   const [monthLabel, setMonthLabel] = useState(state.player.monthlyTarget.label);
   const [monthCurrent, setMonthCurrent] = useState(state.player.monthlyTarget.current);
@@ -44,7 +47,6 @@ export function ForgeScreen({
     onAddForgeRule({
       triggerLabel: newTrigger.trim(),
       rewardTitle: newReward.trim(),
-      rarity: newRarity,
       dropChance: newChance,
     });
     setNewTrigger('');
@@ -73,7 +75,6 @@ export function ForgeScreen({
               <tr>
                 <th>Trigger</th>
                 <th>Reward (editable)</th>
-                <th>Rarity</th>
                 <th>Drop Chance</th>
               </tr>
             </thead>
@@ -89,20 +90,6 @@ export function ForgeScreen({
                       onChange={(e) => onUpdateForgeRule({ ...rule, rewardTitle: e.target.value })}
                       style={{ inlineSize: '100%', minInlineSize: '150px' }}
                     />
-                  </td>
-                  <td>
-                    <select
-                      aria-label={`Rarity for ${rule.triggerLabel}`}
-                      value={rule.rarity}
-                      onChange={(e) =>
-                        onUpdateForgeRule({ ...rule, rarity: e.target.value as Rarity })
-                      }
-                    >
-                      <option value="COMMON">COMMON</option>
-                      <option value="RARE">RARE</option>
-                      <option value="EPIC">EPIC</option>
-                      <option value="LEGEND">LEGEND</option>
-                    </select>
                   </td>
                   <td>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -156,16 +143,6 @@ export function ForgeScreen({
             onChange={(e) => setNewReward(e.target.value)}
             style={{ flex: '1 1 160px' }}
           />
-          <select
-            aria-label="New reward rarity"
-            value={newRarity}
-            onChange={(e) => setNewRarity(e.target.value as Rarity)}
-          >
-            <option value="COMMON">COMMON</option>
-            <option value="RARE">RARE</option>
-            <option value="EPIC">EPIC</option>
-            <option value="LEGEND">LEGEND</option>
-          </select>
           <input
             type="number"
             min={5}
@@ -193,32 +170,6 @@ export function ForgeScreen({
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-              <span>Daily XP cap on small tasks</span>
-              <input
-                type="number"
-                min={15}
-                max={300}
-                value={state.rules.dailySmallXpCap}
-                onChange={(e) => onUpdateRules({ dailySmallXpCap: Number(e.target.value) || 50 })}
-                style={{ inlineSize: '90px' }}
-              />
-            </label>
-
-            <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-              <span>Streak freezes per month</span>
-              <input
-                type="number"
-                min={0}
-                max={10}
-                value={state.rules.streakFreezesPerMonth}
-                onChange={(e) =>
-                  onUpdateRules({ streakFreezesPerMonth: Number(e.target.value) || 0 })
-                }
-                style={{ inlineSize: '90px' }}
-              />
-            </label>
-
             <label style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span>Variable bonus drop chance</span>
@@ -235,73 +186,23 @@ export function ForgeScreen({
               />
             </label>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>Gentle comeback mode</span>
-              <button
-                type="button"
-                className={state.rules.gentleComebackMode ? 'btn-secondary' : ''}
-                onClick={() =>
-                  onUpdateRules({ gentleComebackMode: !state.rules.gentleComebackMode })
-                }
-                aria-pressed={state.rules.gentleComebackMode}
-              >
-                {state.rules.gentleComebackMode ? 'Enabled' : 'Disabled'}
-              </button>
-            </div>
           </div>
         </section>
 
-        <section className="card" aria-label="Overall goal configuration">
+        <section className="card" aria-label="Demo data">
           <div className="section-head">
             <h3 className="section-title">
-              <Target size={18} style={{ color: 'var(--primary-glow)' }} aria-hidden="true" />
-              Overall Goal & Data
+              <RotateCcw size={18} style={{ color: 'var(--primary-glow)' }} aria-hidden="true" />
+              Demo Data
             </h3>
           </div>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              onUpdateOverallGoal(goalTitle, goalTargetXp);
-              setGoalSaved(true);
-              setTimeout(() => setGoalSaved(false), 1600);
-            }}
-            style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
-          >
-            <label style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <span className="muted" style={{ fontSize: '0.82rem' }}>
-                Final Overall Goal Title
-              </span>
-              <input
-                type="text"
-                value={goalTitle}
-                onChange={(e) => setGoalTitle(e.target.value)}
-              />
-            </label>
-
-            <label style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <span className="muted" style={{ fontSize: '0.82rem' }}>
-                Target Cumulative XP
-              </span>
-              <input
-                type="number"
-                min={500}
-                step={250}
-                value={goalTargetXp}
-                onChange={(e) => setGoalTargetXp(Number(e.target.value) || 5000)}
-              />
-            </label>
-
-            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'space-between' }}>
-              <button type="submit" className="btn-primary">
-                {goalSaved ? 'Saved!' : 'Update Overall Goal'}
-              </button>
-              <button type="button" className="btn-danger" onClick={onResetDemo}>
-                <RotateCcw size={15} aria-hidden="true" />
-                Reset Demo Data
-              </button>
-            </div>
-          </form>
+          <p className="muted" style={{ fontSize: '0.82rem' }}>
+            Reset the app to the seeded demo state.
+          </p>
+          <button type="button" className="btn-danger" onClick={onResetDemo} style={{ marginBlockStart: '10px' }}>
+            <RotateCcw size={15} aria-hidden="true" />
+            Reset Demo Data
+          </button>
         </section>
       </div>
 
@@ -387,6 +288,35 @@ export function ForgeScreen({
             {monthSaved ? 'Saved!' : 'Save Monthly Target'}
           </button>
         </form>
+
+        {/* One monthly XP target for each life category. Shown in Hub and Stats. */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', marginBlockStart: '14px' }}>
+          {CATEGORY_ORDER.map((key) => {
+            const cat = state.categories[key];
+            if (!cat) return null;
+            return (
+              <label
+                key={key}
+                style={{ display: 'flex', flexDirection: 'column', gap: '5px', flex: '1 1 120px' }}
+              >
+                <span className="muted" style={{ fontSize: '0.78rem' }}>
+                  {cat.label} XP target
+                </span>
+                <input
+                  type="number"
+                  min={1}
+                  step={10}
+                  aria-label={`${cat.label} monthly XP target`}
+                  value={cat.monthly.targetXp}
+                  onChange={(e) => onSetCategoryTarget(key, Number(e.target.value) || 1)}
+                />
+                <span className="mono muted" style={{ fontSize: '0.72rem' }}>
+                  {cat.monthly.xp} XP this month
+                </span>
+              </label>
+            );
+          })}
+        </div>
       </section>
     </div>
   );
