@@ -1,37 +1,151 @@
-import { useState } from 'react';
-import { Calendar, Hammer, Plus, RotateCcw, Sliders } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Calendar, Hammer, Plus, Sliders, Trash2 } from 'lucide-react';
 import { AppState, CategoryKey, ForgeRule, PlayerProfile } from '../types';
+import { forgeTriggerOptions } from '../utils/forge';
+
+/** Free number entry. On blur or Enter, empty, 0 or invalid values become the minimum. */
+function TargetInput({
+  value,
+  onCommit,
+  ariaLabel,
+  allowDecimal = false,
+  min = 1,
+}: {
+  value: number;
+  onCommit: (value: number) => void;
+  ariaLabel: string;
+  allowDecimal?: boolean;
+  min?: number;
+}) {
+  const [draft, setDraft] = useState(String(value));
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  const commit = () => {
+    const parsed = Number(draft);
+    const next =
+      draft.trim() === '' || !Number.isFinite(parsed) || parsed <= 0
+        ? min
+        : allowDecimal
+          ? Math.max(min, parsed)
+          : Math.max(min, Math.round(parsed));
+    onCommit(next);
+    setDraft(String(next));
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode={allowDecimal ? 'decimal' : 'numeric'}
+      aria-label={ariaLabel}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          (e.target as HTMLInputElement).blur();
+        }
+      }}
+    />
+  );
+}
+
+/** Pop-up warning before deleting a category. */
+function DeleteCategoryDialog({
+  target,
+  onCancel,
+  onConfirm,
+}: {
+  target: { key: CategoryKey; label: string } | null;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (target && !dialog.open) dialog.showModal();
+    else if (!target && dialog.open) dialog.close();
+  }, [target]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const handleClose = () => onCancel();
+    dialog.addEventListener('close', handleClose);
+    return () => dialog.removeEventListener('close', handleClose);
+  }, [onCancel]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="card card-violet confirm-dialog"
+      aria-labelledby="delete-category-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        onCancel();
+      }}
+    >
+      {target && (
+        <div className="dialog-body">
+          <h2 id="delete-category-title" style={{ fontSize: '1.2rem', color: 'var(--danger)' }}>
+            Delete category?
+          </h2>
+          <p>
+            Delete <strong>{target.label}</strong>?
+          </p>
+          <p className="muted" style={{ fontSize: '0.84rem' }}>
+            This removes the category, its monthly target, and all quests and projects in it. This
+            cannot be undone.
+          </p>
+          <div className="day-review-actions">
+            <button type="button" className="btn-secondary" onClick={onCancel}>
+              Cancel
+            </button>
+            <button type="button" className="btn-danger" onClick={onConfirm}>
+              Delete category
+            </button>
+          </div>
+        </div>
+      )}
+    </dialog>
+  );
+}
 
 interface ForgeScreenProps {
   state: AppState;
   onUpdateForgeRule: (rule: ForgeRule) => void;
   onAddForgeRule: (rule: Omit<ForgeRule, 'id'>) => void;
-  onUpdateRules: (partial: Partial<AppState['rules']>) => void;
   onUpdateMonthlyTarget: (monthlyTarget: PlayerProfile['monthlyTarget']) => void;
   onSetCategoryTarget: (key: CategoryKey, targetXp: number) => void;
-  onResetDemo: () => void;
+  onAddCategory: (label: string, targetXp: number) => void;
+  onDeleteCategory: (key: CategoryKey) => void;
+  /** Scroll to the category targets card when coming from Stats. */
+  focusCategoryTargets?: boolean;
 }
-
-const CATEGORY_ORDER: CategoryKey[] = [
-  'creativity',
-  'fitness',
-  'cognitive',
-  'communication',
-  'earnings',
-];
 
 export function ForgeScreen({
   state,
   onUpdateForgeRule,
   onAddForgeRule,
-  onUpdateRules,
   onUpdateMonthlyTarget,
   onSetCategoryTarget,
-  onResetDemo,
+  onAddCategory,
+  onDeleteCategory,
+  focusCategoryTargets = false,
 }: ForgeScreenProps) {
-  const [newTrigger, setNewTrigger] = useState('');
+  const targetsRef = useRef<HTMLElement>(null);
+  const [newRewardTrigger, setNewRewardTrigger] = useState('');
   const [newReward, setNewReward] = useState('');
-  const [newChance, setNewChance] = useState(50);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [newCategoryTarget, setNewCategoryTarget] = useState(300);
+  const [pendingDelete, setPendingDelete] = useState<{ key: CategoryKey; label: string } | null>(
+    null
+  );
 
   const [monthLabel, setMonthLabel] = useState(state.player.monthlyTarget.label);
   const [monthCurrent, setMonthCurrent] = useState(state.player.monthlyTarget.current);
@@ -41,171 +155,41 @@ export function ForgeScreen({
   );
   const [monthSaved, setMonthSaved] = useState(false);
 
+  const triggerOptions = forgeTriggerOptions(state.badges);
+  const availableTriggers = triggerOptions.filter(
+    (option) => !state.forgeRules.some((rule) => rule.triggerId === option.id)
+  );
+  const selectedNewTrigger =
+    availableTriggers.find((option) => option.id === newRewardTrigger)?.id ??
+    availableTriggers[0]?.id ??
+    '';
+
+  useEffect(() => {
+    if (!focusCategoryTargets) return;
+    const el = targetsRef.current;
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const input = el.querySelector('input');
+    window.setTimeout(() => input?.focus(), 250);
+  }, [focusCategoryTargets]);
+
   const handleAddRule = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTrigger.trim() || !newReward.trim()) return;
+    if (!selectedNewTrigger || !newReward.trim()) return;
     onAddForgeRule({
-      triggerLabel: newTrigger.trim(),
+      triggerId: selectedNewTrigger,
       rewardTitle: newReward.trim(),
-      dropChance: newChance,
     });
-    setNewTrigger('');
+    setNewRewardTrigger('');
     setNewReward('');
+  };
+
+  const handleDeleteCategory = (key: CategoryKey, label: string) => {
+    setPendingDelete({ key, label });
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-      {/* Editable Trigger -> Reward Table */}
-      <section className="card" aria-label="Reward Forge rules">
-        <div className="section-head">
-          <div>
-            <h2 className="section-title">
-              <Hammer size={20} style={{ color: 'var(--primary-glow)' }} aria-hidden="true" />
-              Reward Forge (Settings)
-            </h2>
-            <p className="muted" style={{ fontSize: '0.84rem' }}>
-              YOU decide what each task type and focus block earns.
-            </p>
-          </div>
-        </div>
-
-        <div tabIndex={0} role="region" aria-label="Trigger to reward rules table" className="table-wrapper">
-          <table className="compare-table">
-            <thead>
-              <tr>
-                <th>Trigger</th>
-                <th>Reward (editable)</th>
-                <th>Drop Chance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {state.forgeRules.map((rule) => (
-                <tr key={rule.id}>
-                  <th>{rule.triggerLabel}</th>
-                  <td>
-                    <input
-                      type="text"
-                      aria-label={`Reward for ${rule.triggerLabel}`}
-                      value={rule.rewardTitle}
-                      onChange={(e) => onUpdateForgeRule({ ...rule, rewardTitle: e.target.value })}
-                      style={{ inlineSize: '100%', minInlineSize: '150px' }}
-                    />
-                  </td>
-                  <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <input
-                        type="number"
-                        min={5}
-                        max={100}
-                        aria-label={`Drop chance for ${rule.triggerLabel}`}
-                        value={rule.dropChance}
-                        onChange={(e) =>
-                          onUpdateForgeRule({
-                            ...rule,
-                            dropChance: Math.min(100, Math.max(5, Number(e.target.value) || 5)),
-                          })
-                        }
-                        style={{ inlineSize: '72px' }}
-                      />
-                      <span className="mono muted">%</span>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* + Add custom reward */}
-        <form
-          onSubmit={handleAddRule}
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '8px',
-            marginBlockStart: '16px',
-            alignItems: 'center',
-          }}
-        >
-          <input
-            type="text"
-            placeholder="Trigger (e.g., 3-day streak)"
-            aria-label="New trigger label"
-            value={newTrigger}
-            onChange={(e) => setNewTrigger(e.target.value)}
-            style={{ flex: '1 1 160px' }}
-          />
-          <input
-            type="text"
-            placeholder="Reward (e.g., Boba tea)"
-            aria-label="New custom reward"
-            value={newReward}
-            onChange={(e) => setNewReward(e.target.value)}
-            style={{ flex: '1 1 160px' }}
-          />
-          <input
-            type="number"
-            min={5}
-            max={100}
-            aria-label="New reward drop chance percentage"
-            value={newChance}
-            onChange={(e) => setNewChance(Number(e.target.value) || 50)}
-            style={{ inlineSize: '76px' }}
-          />
-          <button type="submit" className="btn-primary">
-            <Plus size={16} aria-hidden="true" />
-            Add Custom Reward
-          </button>
-        </form>
-      </section>
-
-      {/* Game Rules + Overall Goal Editor */}
-      <div className="grid-equal-2">
-        <section className="card" aria-label="Game balance rules">
-          <div className="section-head">
-            <h3 className="section-title">
-              <Sliders size={18} style={{ color: 'var(--secondary)' }} aria-hidden="true" />
-              Game Rules
-            </h3>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>Variable bonus drop chance</span>
-                <span className="mono" style={{ color: 'var(--accent)' }}>
-                  {state.rules.bonusDropChance}%
-                </span>
-              </div>
-              <input
-                type="range"
-                min={5}
-                max={100}
-                value={state.rules.bonusDropChance}
-                onChange={(e) => onUpdateRules({ bonusDropChance: Number(e.target.value) })}
-              />
-            </label>
-
-          </div>
-        </section>
-
-        <section className="card" aria-label="Demo data">
-          <div className="section-head">
-            <h3 className="section-title">
-              <RotateCcw size={18} style={{ color: 'var(--primary-glow)' }} aria-hidden="true" />
-              Demo Data
-            </h3>
-          </div>
-          <p className="muted" style={{ fontSize: '0.82rem' }}>
-            Reset the app to the seeded demo state.
-          </p>
-          <button type="button" className="btn-danger" onClick={onResetDemo} style={{ marginBlockStart: '10px' }}>
-            <RotateCcw size={15} aria-hidden="true" />
-            Reset Demo Data
-          </button>
-        </section>
-      </div>
-
       {/* Monthly Target Bar Customization (reflected in Player Status Bar) */}
       <section className="card card-violet" aria-label="Monthly target bar configuration">
         <div className="section-head">
@@ -259,12 +243,11 @@ export function ForgeScreen({
             <span className="muted" style={{ fontSize: '0.78rem' }}>
               Target
             </span>
-            <input
-              type="number"
-              min={1}
-              step="any"
+            <TargetInput
+              ariaLabel="Monthly target value"
+              allowDecimal
               value={monthTargetVal}
-              onChange={(e) => setMonthTargetVal(Number(e.target.value) || 1)}
+              onCommit={setMonthTargetVal}
             />
           </label>
 
@@ -288,36 +271,171 @@ export function ForgeScreen({
             {monthSaved ? 'Saved!' : 'Save Monthly Target'}
           </button>
         </form>
-
-        {/* One monthly XP target for each life category. Shown in Hub and Stats. */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', marginBlockStart: '14px' }}>
-          {CATEGORY_ORDER.map((key) => {
-            const cat = state.categories[key];
-            if (!cat) return null;
-            return (
-              <label
-                key={key}
-                style={{ display: 'flex', flexDirection: 'column', gap: '5px', flex: '1 1 120px' }}
-              >
-                <span className="muted" style={{ fontSize: '0.78rem' }}>
-                  {cat.label} XP target
-                </span>
-                <input
-                  type="number"
-                  min={1}
-                  step={10}
-                  aria-label={`${cat.label} monthly XP target`}
-                  value={cat.monthly.targetXp}
-                  onChange={(e) => onSetCategoryTarget(key, Number(e.target.value) || 1)}
-                />
-                <span className="mono muted" style={{ fontSize: '0.72rem' }}>
-                  {cat.monthly.xp} XP this month
-                </span>
-              </label>
-            );
-          })}
-        </div>
       </section>
+
+        {/* Monthly XP target for each category */}
+        <section
+          ref={targetsRef}
+          id="category-targets"
+          className={`card ${focusCategoryTargets ? 'category-targets-focus' : ''}`}
+          aria-label="Category targets"
+        >
+          <div className="section-head">
+            <h3 className="section-title">
+              <Sliders size={18} style={{ color: 'var(--secondary)' }} aria-hidden="true" />
+              Category Targets
+            </h3>
+            <span className="pill pill-cyan">Monthly XP target</span>
+          </div>
+
+          <div className="category-target-grid">
+            {Object.values(state.categories).map((cat) => (
+              <div key={cat.key} className="category-target-row">
+                <span>{cat.label}</span>
+                <TargetInput
+                  ariaLabel={`${cat.label} target`}
+                  value={cat.monthly.targetXp}
+                  onCommit={(v) => onSetCategoryTarget(cat.key, v)}
+                />
+                <button
+                  type="button"
+                  className="btn-ghost category-target-delete"
+                  aria-label={`Delete category ${cat.label}`}
+                  onClick={() => handleDeleteCategory(cat.key, cat.label)}
+                >
+                  <Trash2 size={13} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <form
+            className="category-add-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!newCategoryName.trim()) return;
+              onAddCategory(newCategoryName.trim(), newCategoryTarget || 300);
+              setNewCategoryName('');
+              setNewCategoryTarget(300);
+            }}
+          >
+            <input
+              type="text"
+              placeholder="New category name"
+              aria-label="New category name"
+              value={newCategoryName}
+              onChange={(e) => setNewCategoryName(e.target.value)}
+            />
+            <TargetInput
+              ariaLabel="New category monthly XP target"
+              value={newCategoryTarget}
+              onCommit={setNewCategoryTarget}
+            />
+            <button type="submit" className="btn-primary">
+              <Plus size={16} aria-hidden="true" />
+              Add Category
+            </button>
+          </form>
+        </section>
+
+        {/* Reward Forge */}
+        <section className="card" aria-label="Reward Forge rules">
+          <div className="section-head">
+            <div>
+              <h2 className="section-title">
+                <Hammer size={20} style={{ color: 'var(--primary-glow)' }} aria-hidden="true" />
+                Reward Forge
+              </h2>
+              <p className="muted" style={{ fontSize: '0.84rem' }}>
+                Pick a trigger and set its reward. Badge rewards are edited here only.
+              </p>
+            </div>
+          </div>
+
+          <div className="forge-rules-grid" role="region" aria-label="Trigger to reward rules">
+            {state.forgeRules.map((rule) => (
+              <div key={rule.id} className="forge-rule-item">
+                <select
+                  aria-label={`Trigger for rule ${rule.id}`}
+                  value={rule.triggerId}
+                  onChange={(e) =>
+                    onUpdateForgeRule({ ...rule, triggerId: e.target.value })
+                  }
+                >
+                  {triggerOptions.map((option) => (
+                    <option
+                      key={option.id}
+                      value={option.id}
+                      disabled={
+                        option.id !== rule.triggerId &&
+                        state.forgeRules.some((r) => r.triggerId === option.id)
+                      }
+                    >
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  aria-label={`Reward for ${triggerOptions.find((o) => o.id === rule.triggerId)?.label ?? rule.triggerId}`}
+                  value={rule.rewardTitle}
+                  onChange={(e) =>
+                    onUpdateForgeRule({ ...rule, rewardTitle: e.target.value })
+                  }
+                />
+              </div>
+            ))}
+          </div>
+
+          {/* Add reward rule with trigger dropdown */}
+          <form
+            onSubmit={handleAddRule}
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '8px',
+              marginBlockStart: '16px',
+              alignItems: 'center',
+            }}
+          >
+            <select
+              aria-label="Trigger for new reward"
+              value={selectedNewTrigger}
+              onChange={(e) => setNewRewardTrigger(e.target.value)}
+              disabled={availableTriggers.length === 0}
+              style={{ flex: '1 1 160px' }}
+            >
+              {availableTriggers.length === 0 && <option value="">All triggers have rewards</option>}
+              {availableTriggers.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              placeholder="Reward (e.g., Boba tea)"
+              aria-label="New reward"
+              value={newReward}
+              onChange={(e) => setNewReward(e.target.value)}
+              style={{ flex: '1 1 160px' }}
+            />
+            <button type="submit" className="btn-primary" disabled={!selectedNewTrigger}>
+              <Plus size={16} aria-hidden="true" />
+              Add Reward
+            </button>
+          </form>
+        </section>
+
+      <DeleteCategoryDialog
+        target={pendingDelete}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (!pendingDelete) return;
+          onDeleteCategory(pendingDelete.key);
+          setPendingDelete(null);
+        }}
+      />
     </div>
   );
 }

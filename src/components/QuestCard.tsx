@@ -13,12 +13,13 @@ import {
   Play,
   Trash2,
 } from 'lucide-react';
-import { CategoryKey, Quest } from '../types';
-import { CATEGORY_META, canClaimQuest, formatDeadline, questCoins, questProgress, questXp } from '../utils/quest';
+import { Quest } from '../types';
+import { canClaimQuest, formatDeadline, getCategoryMeta, questCoins, questProgress, questXp } from '../utils/quest';
 
 interface QuestCardProps {
   quest: Quest;
   categoryLabel?: string;
+  categoryColor?: string;
   projectTitle?: string;
   onComplete: (id: string) => void;
   onReopen: (id: string) => void;
@@ -30,7 +31,7 @@ interface QuestCardProps {
   compact?: boolean;
 }
 
-const CATEGORY_ICON: Record<CategoryKey, typeof Brain> = {
+const CATEGORY_ICON: Record<string, typeof Brain> = {
   cognitive: Brain,
   creativity: Palette,
   communication: MessageSquare,
@@ -48,6 +49,7 @@ const STATUS_LABEL: Record<Quest['status'], string> = {
 export function QuestCard({
   quest,
   categoryLabel,
+  categoryColor,
   projectTitle,
   onComplete,
   onReopen,
@@ -58,8 +60,8 @@ export function QuestCard({
   onDelete,
   compact = false,
 }: QuestCardProps) {
-  const meta = CATEGORY_META[quest.category];
-  const Icon = CATEGORY_ICON[quest.category];
+  const meta = getCategoryMeta(quest.category, categoryColor);
+  const Icon = CATEGORY_ICON[quest.category] ?? Brain;
   const isDone = quest.status === 'completed';
   const claimable = canClaimQuest(quest);
   const claimed = Boolean(quest.claimed) && isDone;

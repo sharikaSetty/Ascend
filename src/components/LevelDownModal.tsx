@@ -73,7 +73,7 @@ export function LevelDownModal({ payload, onClose }: LevelDownModalProps) {
             <Row label="Level" value={`Lv ${payload.fromLevel} → Lv ${payload.toLevel}`} />
             <Row label="XP" value={`−${payload.xpLost}`} danger />
             <Row label="Coins" value={`−${payload.coinsLost}`} danger />
-            <Row label="Badges & titles" value="Restarted · earn them again" danger />
+            <Row label="Level badges" value="Restarted · earn them again" danger />
           </div>
 
           <p className="muted" style={{ fontSize: '0.8rem' }}>

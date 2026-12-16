@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react';
-import { CheckCircle2, Coins, PackageOpen, Sparkles, X } from 'lucide-react';
+import { CheckCircle2, Coins, Sparkles, X } from 'lucide-react';
 import { RewardDropPayload } from '../types';
 
 interface RewardDropModalProps {
   payload: RewardDropPayload | null;
   onClose: () => void;
-  onClaimNow: (rewardId?: string) => void;
+  onClaimNow: () => void;
 }
 
 const PARTICLE_OFFSETS = [
@@ -112,7 +112,7 @@ export function RewardDropModal({ payload, onClose, onClaimNow }: RewardDropModa
                 boxShadow: '0 0 28px var(--accent-shadow)',
               }}
             >
-              {payload.bonusDrop ? <PackageOpen size={34} /> : <CheckCircle2 size={34} />}
+              <CheckCircle2 size={34} />
             </div>
           </div>
 
@@ -140,41 +140,21 @@ export function RewardDropModal({ payload, onClose, onClaimNow }: RewardDropModa
             </span>
           </div>
 
-          {payload.bonusDrop ? (
+          {payload.guaranteedRewardText && (
             <div
-              className="card card-violet"
+              className="card-raised"
               style={{
                 inlineSize: '100%',
-                padding: '14px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '6px',
-                alignItems: 'center',
+                padding: '12px',
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid var(--border)',
               }}
             >
-              <span className="pill pill-gold">BONUS DROP UNLOCKED</span>
-              <p style={{ fontWeight: 700, fontSize: '1.05rem' }}>{payload.bonusDrop.title}</p>
-              <p className="muted" style={{ fontSize: '0.8rem' }}>
-                {payload.bonusDrop.description}
+              <p className="muted" style={{ fontSize: '0.78rem' }}>
+                TASK REWARD EARNED
               </p>
+              <p style={{ fontWeight: 600 }}>{payload.guaranteedRewardText}</p>
             </div>
-          ) : (
-            payload.guaranteedRewardText && (
-              <div
-                className="card-raised"
-                style={{
-                  inlineSize: '100%',
-                  padding: '12px',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--border)',
-                }}
-              >
-                <p className="muted" style={{ fontSize: '0.78rem' }}>
-                  TASK REWARD EARNED
-                </p>
-                <p style={{ fontWeight: 600 }}>{payload.guaranteedRewardText}</p>
-              </div>
-            )
           )}
 
           <div
@@ -187,40 +167,17 @@ export function RewardDropModal({ payload, onClose, onClaimNow }: RewardDropModa
               marginBlockStart: '4px',
             }}
           >
-            {payload.bonusDrop ? (
-              <>
-                <button
-                  type="button"
-                  className="btn-claim"
-                  autoFocus
-                  onClick={() => {
-                    onClaimNow(payload.bonusDrop?.id);
-                    dialogRef.current?.close();
-                  }}
-                >
-                  Claim now
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => dialogRef.current?.close()}
-                >
-                  Save to Vault
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="btn-claim"
-                autoFocus
-                onClick={() => {
-                  onClaimNow(undefined);
-                  dialogRef.current?.close();
-                }}
-              >
-                Accept Reward
-              </button>
-            )}
+            <button
+              type="button"
+              className="btn-claim"
+              autoFocus
+              onClick={() => {
+                onClaimNow();
+                dialogRef.current?.close();
+              }}
+            >
+              Accept Reward
+            </button>
           </div>
         </div>
       )}

@@ -1,23 +1,28 @@
 import { AppState, BadgeItem, RewardClaim } from '../types';
-import { RANK_TITLES } from '../data/initialState';
+import { monthKey } from './quest';
 
 /**
  * Current value of every badge requirement, read from the live state.
- * After a level down only the progress gained since then counts, so a badge
- * has to be earned again.
+ * Monthly badges count only the current calendar month.
  */
 export function badgeMetrics(state: AppState) {
-  const since = state.player.lastDecay?.at;
+  const thisMonth = monthKey();
+  const monthlyQuests = state.quests.filter(
+    (q) =>
+      q.status === 'completed' &&
+      q.completedAt !== undefined &&
+      q.completedAt.slice(0, 7) === thisMonth
+  ).length;
+  const monthlyFocusMinutes =
+    state.records.monthlyFocus?.monthId === thisMonth
+      ? state.records.monthlyFocus.minutes
+      : 0;
+
   return {
-    quests: state.quests.filter(
-      (q) =>
-        q.status === 'completed' &&
-        q.completedAt !== undefined &&
-        (!since || q.completedAt > since)
-    ).length,
     streak: state.player.streak,
-    focusHours: (state.records.totalFocusMinutes ?? 0) / 60,
     level: state.player.level,
+    monthlyQuests,
+    monthlyFocusHours: monthlyFocusMinutes / 60,
   };
 }
 
@@ -26,34 +31,31 @@ export function badgeIsMet(badge: BadgeItem, state: AppState): boolean {
   return metrics[badge.requirement.kind] >= badge.requirement.value;
 }
 
-/**
- * Unlocks every locked badge whose criteria now hold.
- * A level down locks all badges, so the next activity earns them back.
- */
+/** Marks every badge unlocked only while its criteria hold. */
 export function evaluateBadges(state: AppState): BadgeItem[] {
-  return state.badges.map((badge) =>
-    badge.unlocked || !badgeIsMet(badge, state) ? badge : { ...badge, unlocked: true }
-  );
+  return state.badges.map((badge) => ({
+    ...badge,
+    unlocked: badgeIsMet(badge, state),
+  }));
 }
 
-/** Titles the player has reached at the current level. */
-export function earnedTitles(level: number) {
-  return RANK_TITLES.filter((title) => level >= title.minLevel);
+/** Claim key for a badge in its current period. Monthly badges use the month. */
+export function badgeClaimKey(badge: BadgeItem): string {
+  return badge.renewal === 'monthly'
+    ? `badge:${badge.id}:${monthKey()}`
+    : `badge:${badge.id}`;
 }
 
-/** Keys of every badge and title reward already claimed. */
-export function claimedRewardKeys(state: AppState): Set<string> {
-  return new Set(state.vault.claimedKeys ?? []);
+export function badgeIsClaimed(badge: BadgeItem, state: AppState): boolean {
+  return (state.vault.claimedKeys ?? []).includes(badgeClaimKey(badge));
 }
 
 /**
- * Rewards earned but not claimed yet, from quests, badges and titles.
- * A quest claimed on the Quest Board no longer shows here.
+ * Rewards earned but not claimed yet from quests.
+ * Badges auto-claim, so they do not appear in this list.
  */
 export function pendingClaims(state: AppState): RewardClaim[] {
-  const claimed = claimedRewardKeys(state);
-
-  const quests: RewardClaim[] = state.quests
+  return state.quests
     .filter((q) => q.status === 'completed' && !q.claimed)
     .map((q) => ({
       key: `quest:${q.id}`,
@@ -62,24 +64,4 @@ export function pendingClaims(state: AppState): RewardClaim[] {
       rewardText: q.rewardText || 'Quest reward',
       questId: q.id,
     }));
-
-  const badges: RewardClaim[] = state.badges
-    .filter((b) => b.unlocked && !claimed.has(`badge:${b.id}`))
-    .map((b) => ({
-      key: `badge:${b.id}`,
-      source: 'badge' as const,
-      sourceTitle: b.title,
-      rewardText: b.rewardText,
-    }));
-
-  const titles: RewardClaim[] = earnedTitles(state.player.level)
-    .filter((t) => !claimed.has(`title:${t.title}`))
-    .map((t) => ({
-      key: `title:${t.title}`,
-      source: 'title' as const,
-      sourceTitle: t.title,
-      rewardText: t.reward,
-    }));
-
-  return [...quests, ...badges, ...titles];
 }

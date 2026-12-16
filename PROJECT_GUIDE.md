@@ -54,7 +54,7 @@ navigate to a new route.
 | `src/App.tsx` | App shell, screen selection, shared overlays, event wiring |
 | `src/main.tsx` | React entry point and global CSS imports |
 | `src/types.ts` | Shared domain models and unions |
-| `src/data/initialState.ts` | Seed/demo data, XP reward values, rank titles, storage key |
+| `src/data/initialState.ts` | Seed/demo data, XP reward values, badges, storage key |
 | `src/state/useAppState.ts` | State loading, persistence, progression, and mutation actions |
 | `src/screens/` | Hub, Quests, Focus, Stats, Vault, Forge, and Journal views |
 | `src/components/` | Reusable cards, header, navigation, charts, and dialogs |
@@ -80,14 +80,15 @@ navigate to a new route.
 - **Stats** — Overview of category levels, radar, activity heatmap, weekly
   progress, records, and activity history; the comparison view compares
   month-level records.
-- **Vault** — Claim the rewards earned from quests, badges and titles, browse
-  the unlocked and locked reward collection, and list badges and titles. The
-  Vault has three tabs (To Claim, Unlocked, Locked) and keeps no claimed
-  history. Claiming an unlocked reward cashes it in; it does not spend coins.
-  The Vault also shows the coins earned and not yet spent, the spend form and
-  the list of spends. Spending and level-downs deduct from this number. Big
-  rewards have their own block. A big reward is decided when its project is
-  created and appears in the list once that project is finished.
+- **Vault** — Claim quest rewards, browse the unlocked and locked reward
+  collection, and view badge images. The Vault has three tabs (To Claim,
+  Unlocked, Locked) and keeps no claimed history. Claiming an unlocked reward
+  cashes it in; it does not spend coins. The Vault also shows the coins earned
+  and not yet spent and the spend form. Spending and level-downs deduct from
+  this number. Big rewards have their own block: it shows 3 rows and scrolls
+  after that. A big reward is decided when its project is created and appears
+  in the list once that project is finished. Badges show only their image:
+  grayscale until claimed, then in colour with a glow.
 - **Forge** — Configure selected game rules and goals, edit the reward-trigger
   table, edit the reward types and their caps, and reset demo data.
 - **Journal** — Add stamped reflection notes and operating principles.
@@ -108,8 +109,8 @@ entities:
 - `Quest` and `Subtask`: work item, difficulty, category, priority, optional
   project, custom reward text, progress, and claim state.
 - `Project`: a grouping for quests, with a description, deadline, and category.
-- `RewardItem`, `ForgeRule`, and `BadgeItem`: reward inventory, configurable
-  trigger descriptions, and badge display data.
+- `ForgeRule` and `BadgeItem`: configurable trigger rewards and badge display
+  data.
 - `ActivityEntry`, `MonthRecord`, `JournalNote`, and `GameRules`: history,
   comparison records, reflections, and game settings.
 
@@ -153,7 +154,6 @@ advances the overall-goal milestone count.
 
 XP advances the player's level and, when an activity is associated with a
 category, that category's level. Each level threshold grows by 15% (rounded).
-Rank titles are selected from the level thresholds in `initialState.ts`.
 Level-up and reward feedback are displayed by the global overlays in `App.tsx`.
 
 ### Focus Arena
@@ -184,18 +184,17 @@ Quest reward drops use the global `bonusDropChance` setting (35% by default).
 Vault rewards can also be pre-seeded or unlocked at level 10. Vault claims
 change the item's status to claimed and do not deduct coins.
 
-The Vault's **To Claim** tab lists every reward earned but not claimed, from
-three sources: finished quests, unlocked badges, and rank titles at the
-current level. The Vault keeps no claimed log: a claimed reward just leaves the
-tab. The list is derived from live state, so a quest reward claimed
-on the Quest Board stops showing as claimable on its own. Badge and title
-claims are stored in `vault.claimedKeys` as `badge:<id>` or `title:<name>`.
-Each badge and each rank title carries a `rewardText`.
+The Vault's **To Claim** tab lists finished quest rewards that are not claimed
+yet. The Vault keeps no claimed log: a claimed reward just leaves the tab. The
+list is derived from live state, so a quest reward claimed on the Quest Board
+stops showing as claimable on its own.
 
-A level down resets the badges to locked, resets the banked focus minutes that
-feed the focus badge, and recomputes the rank title from the new level. Badges
-unlock again through `evaluateBadges` once their criteria are met again; for
-quest badges only quests completed after the level down count.
+Badges are earned and auto-claimed from live progress, with a congrats pop-up.
+Badge reward text is edited in the Forge's Reward Forge table. Badge claims are
+stored in `vault.claimedKeys` as `badge:<id>` (streak and level badges) or
+`badge:<id>:<month>` (monthly badges). Monthly quest and focus badges renew
+each month; level 10 and 20 badges renew on a level down. Badge images live in
+`public/badges/`.
 
 Forge also displays editable per-trigger reward rules. In the current code,
 those individual trigger chances and titles are stored and shown, but quest
@@ -215,8 +214,9 @@ app does not currently build a complete date-indexed analytics history from
 all user activity. Treat the monthly comparison as a demo-oriented view rather
 than a fully derived accounting report.
 
-The seeded badges are displayed from state, but there is no general badge
-criteria evaluator that automatically unlocks them as activity changes.
+Badges are evaluated from live state. Streak badges use the current streak,
+monthly badges use quests and focus minutes in the current month, and level
+badges use the player level.
 
 ## Styling and interaction
 
@@ -239,7 +239,8 @@ the navigation bar.
 - Forge's per-trigger chance table does not currently drive the quest drop
   calculation.
 - Monthly historical analytics and some chart annotations are demo/seed data.
-- Badge progress is measured from `records.totalFocusMinutes`, the completed
-  quest count and the player streak; there is no separate badge history.
+- Badge progress is measured from the current streak, the current month's
+  completed quests and focus minutes, and the player level; there is no
+  separate badge history.
 - The project has a production build command but no configured test runner
   script.

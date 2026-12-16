@@ -7,18 +7,16 @@ export type ScreenId =
   | 'forge'
   | 'log';
 
-export type CategoryKey =
-  | 'creativity'
-  | 'fitness'
-  | 'cognitive'
-  | 'communication'
-  | 'earnings';
+/** Answer for the next-day check of yesterday. */
+export type DayReviewAnswer = 'satisfied' | 'not-satisfied' | 'busy';
+
+/** A category key. The starter keys are fixed, and new categories add more. */
+export type CategoryKey = string;
 
 export type Difficulty = 'S' | 'M' | 'E';
 export type Priority = 'high' | 'medium' | 'low';
 export type QuestType = 'daily' | 'one-off' | 'long-term';
 export type QuestStatus = 'pending' | 'in-progress' | 'completed' | 'up-next';
-export type TierColor = 'cyan' | 'violet' | 'gold';
 export type FocusScene = 'dungeon' | 'garden' | 'summit';
 export type ProductivityLevel = 'high' | 'medium' | 'low';
 
@@ -65,16 +63,16 @@ export interface Project {
   };
   /** True once the big reward has been added to the Vault. */
   bigRewardGranted?: boolean;
+  /** True when every quest in this project is claimed. */
+  completed?: boolean;
 }
 
 export interface CategoryStat {
   key: CategoryKey;
   label: string;
-  level: number;
-  xp: number;
-  nextXp: number;
-  score: number; // 0-100 for the category radar
-  /** XP target for this category, counted inside one month. */
+  /** Palette colour id for this category, e.g. "blue" or "violet". */
+  color?: string;
+  /** XP earned and target for this category, counted inside one month. */
   monthly: {
     /** Month the counter belongs to, as YYYY-MM. A new month resets the XP. */
     monthId: string;
@@ -85,22 +83,11 @@ export interface CategoryStat {
   };
 }
 
-export interface RewardItem {
-  id: string;
-  title: string;
-  description: string;
-  status: 'unlocked' | 'locked' | 'claimed';
-  unlockCondition?: string;
-  tier: TierColor;
-  icon: 'coffee' | 'snack' | 'gamepad' | 'book' | 'film' | 'chest' | 'compass' | 'sparkles';
-  claimedAt?: string;
-}
-
 export interface ForgeRule {
   id: string;
-  triggerLabel: string;
+  /** Trigger id: quest:S, quest:M, quest:E, focus:25, focus:50 or badge:<id>. */
+  triggerId: string;
   rewardTitle: string;
-  dropChance: number;
 }
 
 export interface ActivityEntry {
@@ -121,6 +108,10 @@ export interface XpLogEntry {
   /** How the XP was earned. */
   how: string;
   xp: number;
+  /** Coins earned or lost with this entry. */
+  coins?: number;
+  /** Other reward earned, as text (quest reward, focus reward, cheat day...). */
+  reward?: string;
   kind: 'quest' | 'focus' | 'checkin' | 'decay' | 'big';
 }
 
@@ -146,18 +137,18 @@ export interface VaultState {
   money: number;
   spent: SpendEntry[];
   bigRewards: BigReward[];
-  /** Badge and title rewards already claimed, as `badge:<id>` or `title:<name>`. */
+  /** Badge claims for the current period, as `badge:<id>` or `badge:<id>:<month>`. */
   claimedKeys: string[];
 }
 
-export type RewardSource = 'quest' | 'badge' | 'title';
+export type RewardSource = 'quest' | 'badge';
 
-/** A reward earned from a quest, badge or title that can be claimed in the Vault. */
+/** A reward earned from a quest or badge that can be claimed in the Vault. */
 export interface RewardClaim {
-  /** Stable key: `quest:<id>`, `badge:<id>` or `title:<name>`. */
+  /** Stable key: `quest:<id>` or `badge:<id>`. */
   key: string;
   source: RewardSource;
-  /** Quest title, badge title or rank title. */
+  /** Quest title or badge title. */
   sourceTitle: string;
   /** The reward itself. */
   rewardText: string;
@@ -167,7 +158,7 @@ export interface RewardClaim {
 
 /** What a badge measures, and the value that unlocks it. */
 export interface BadgeRequirement {
-  kind: 'quests' | 'streak' | 'focusHours' | 'level';
+  kind: 'streak' | 'monthlyQuests' | 'monthlyFocusHours' | 'level';
   value: number;
 }
 
@@ -176,11 +167,12 @@ export interface BadgeItem {
   title: string;
   subtitle: string;
   unlocked: boolean;
-  tier: TierColor;
-  /** Reward this badge allots once it is unlocked. */
-  rewardText: string;
-  /** Criteria that unlock the badge again after a level down. */
+  /** Image file name inside public/badges. */
+  image: string;
+  /** What the badge measures, and the value that earns it. */
   requirement: BadgeRequirement;
+  /** When the badge renews: on a level down, each month, or with the streak. */
+  renewal: 'levelDown' | 'monthly' | 'streak';
 }
 
 export interface MonthRecord {
@@ -195,20 +187,40 @@ export interface MonthRecord {
   weeklyQuests: [number, number, number, number];
 }
 
+/** One finished day in the heatmap. Written once, at the end of the day. */
+export interface HeatDay {
+  /** ISO date of the day. */
+  date: string;
+  /** Activity events on that day: quests, focus sessions and big rewards. */
+  activity: number;
+  /** How the day was marked when it had no activity. */
+  mark: 'satisfied' | 'busy' | 'missed';
+  /** Busy reason, when the day was marked busy. */
+  reason?: string;
+  /** True when the day can no longer change. */
+  locked: boolean;
+}
+
 export interface GameRules {
   streakFreezesPerMonth: number;
   streakFreezesLeft: number;
-  bonusDropChance: number;
   soundEnabled: boolean;
 }
 
 export interface PlayerProfile {
   name: string;
-  rankTitle: string;
+  /** Profile photo as a small data URL. */
+  avatarUrl?: string;
   level: number;
   xp: number;
   xpToNext: number;
   coins: number;
+  /** Coins earned in one calendar month. Spends do not reduce it. */
+  coinsThisMonth: {
+    /** Month the counter belongs to, as YYYY-MM. A new month starts at 0. */
+    monthId: string;
+    earned: number;
+  };
   streak: number;
   streakAtRisk: boolean;
   tasksToday: number;
@@ -223,6 +235,8 @@ export interface PlayerProfile {
   lastSatisfiedDate?: string;
   /** ISO date (YYYY-MM-DD) of the last day with XP, focus or a subtask. */
   lastActiveDate?: string;
+  /** ISO date (YYYY-MM-DD) of the last day the next-day review popup was answered. */
+  lastReviewDate?: string;
   /** Level-downs applied since the last active day. */
   levelDowns: number;
   /** What the last level-down took. Cleared on the next active day. */
@@ -265,14 +279,19 @@ export interface PlayerProfile {
     target: number;
     unit: 'XP' | 'quests' | 'hours';
   };
-  nextMonthGoal: string;
+}
+
+export interface ProjectCompletePayload {
+  title: string;
+  rewardTitle?: string;
+  note?: string;
+  coins: number;
 }
 
 export interface RewardDropPayload {
   sourceTitle: string;
   xpEarned: number;
   coinsEarned: number;
-  bonusDrop?: RewardItem;
   guaranteedRewardText?: string;
   leveledUpTo?: number;
 }
@@ -284,6 +303,8 @@ export interface FocusBank {
   xp: number;
   coins: number;
   questId?: string;
+  /** Category chosen for a free focus session (optional). */
+  category?: CategoryKey;
   focusName?: string;
   rewardAllocated?: string;
   productivity?: ProductivityLevel;
@@ -295,7 +316,6 @@ export interface AppState {
   categories: Record<CategoryKey, CategoryStat>;
   quests: Quest[];
   projects: Project[];
-  rewards: RewardItem[];
   forgeRules: ForgeRule[];
   badges: BadgeItem[];
   activities: ActivityEntry[];
@@ -303,7 +323,12 @@ export interface AppState {
   vault: VaultState;
   /** ISO dates marked busy (valid day, no XP, not inactive). */
   busyDays: string[];
-  heatmapDays: number[]; // 84 days intensity 0..4
+  /** Why each busy day was marked busy, keyed by ISO date. */
+  busyReasons: Record<string, string>;
+  /** Review answers for past days, keyed by ISO date. A day here counts as marked. */
+  dayMarks: Record<string, DayReviewAnswer>;
+  /** Finished days for the heatmap, oldest first. Today is not in it yet. */
+  heatLog: HeatDay[];
   weeklyProgress: { day: string; tasks: number; focusMin: number }[];
   months: MonthRecord[];
   rules: GameRules;
@@ -313,5 +338,7 @@ export interface AppState {
     longestFocusMin: number;
     /** Focus minutes banked since the run started. Resets on a level down. */
     totalFocusMinutes: number;
+    /** Focus minutes in one calendar month, for the monthly focus badges. */
+    monthlyFocus: { monthId: string; minutes: number };
   };
 }

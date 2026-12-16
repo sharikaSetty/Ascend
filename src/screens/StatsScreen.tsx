@@ -1,54 +1,325 @@
-import { useState } from 'react';
-import { Award, BarChart3, Calendar, Flame, Target, TrendingUp } from 'lucide-react';
-import { ActivityTimeline } from '../components/ActivityTimeline';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  Award,
+  BarChart3,
+  Calendar,
+  Pencil,
+  PieChart,
+  Target,
+  TrendingUp,
+} from 'lucide-react';
 import { Heatmap } from '../components/Heatmap';
 import { Sparkline } from '../components/Sparkline';
 import { StatRadar } from '../components/StatRadar';
+import { XpBar } from '../components/XpBar';
 import { AppState } from '../types';
-import { decayState, todayIso } from '../utils/decay';
+import { todayIso } from '../utils/decay';
+import { getCategoryMeta } from '../utils/quest';
 
 interface StatsScreenProps {
   state: AppState;
-  onUpdateNextMonthGoal: (goal: string) => void;
+  onEditCategoryTargets: () => void;
 }
 
-export function StatsScreen({ state, onUpdateNextMonthGoal }: StatsScreenProps) {
-  const [tab, setTab] = useState<'overview' | 'compare'>('overview');
+type StatsTab = 'overview' | 'categories' | 'compare';
+
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+const formatMinutes = (min: number) =>
+  min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`;
+
+const formatPct = (a: number, b: number, unit = '') => {
+  if (unit) {
+    const diff = a - b;
+    return `${diff >= 0 ? '+' : ''}${diff}${unit}`;
+  }
+  if (b === 0) return '+0%';
+  const pct = Math.round(((a - b) / b) * 100);
+  return `${pct >= 0 ? '+' : ''}${pct}%`;
+};
+
+/** A card with a title row and an optional note on the right. */
+function Panel({
+  title,
+  icon,
+  note,
+  action,
+  className = 'card',
+  ariaLabel,
+  children,
+}: {
+  title: string;
+  icon?: ReactNode;
+  note?: ReactNode;
+  action?: ReactNode;
+  className?: string;
+  ariaLabel?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className={className} aria-label={ariaLabel ?? title}>
+      <div className="section-head">
+        <h3 className="section-title">
+          {icon}
+          {title}
+        </h3>
+        {action ?? (note ? <span className="muted" style={{ fontSize: '0.78rem' }}>{note}</span> : null)}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function MetricTile({
+  tone,
+  label,
+  value,
+  delta,
+  spark,
+  small,
+}: {
+  tone: 'blue' | 'teal' | 'violet' | 'amber';
+  label: string;
+  value: ReactNode;
+  delta: ReactNode;
+  spark?: string;
+  small?: boolean;
+}) {
+  return (
+    <div className={`metric-tile metric-${tone}`}>
+      <small>{label}</small>
+      <span className="metric-value" style={small ? { fontSize: '1rem' } : undefined}>
+        {value}
+      </span>
+      {spark && (
+        <div className="metric-spark">
+          <Sparkline path={spark} />
+        </div>
+      )}
+      <span className="metric-delta">{delta}</span>
+    </div>
+  );
+}
+
+function RecordTile({ label, value, unit }: { label: string; value: ReactNode; unit: string }) {
+  return (
+    <div className="record-tile">
+      <small>{label}</small>
+      <span className="record-value">{value}</span>
+      <span className="record-label">{unit}</span>
+    </div>
+  );
+}
+
+const CHART_COLORS = ['var(--primary-glow)', 'var(--secondary)', 'var(--accent)'];
+
+export function StatsScreen({ state, onEditCategoryTargets }: StatsScreenProps) {
+  const [tab, setTab] = useState<StatsTab>('overview');
   const [monthAId, setMonthAId] = useState('2026-11');
   const [monthBId, setMonthBId] = useState('2026-10');
-  const [goalDraft, setGoalDraft] = useState(state.player.nextMonthGoal);
-  const [goalSaved, setGoalSaved] = useState(false);
+
+  /* ------------------------------ Overview ------------------------------ */
 
   const totalTasksWeek = state.weeklyProgress.reduce((acc, d) => acc + d.tasks, 0);
   const totalFocusMinWeek = state.weeklyProgress.reduce((acc, d) => acc + d.focusMin, 0);
   const focusHoursStr = `${Math.floor(totalFocusMinWeek / 60)}h ${totalFocusMinWeek % 60}m`;
+  const avgFocusDay = Math.round(totalFocusMinWeek / Math.max(1, state.weeklyProgress.length));
+  const bestDayIdx = state.weeklyProgress.reduce(
+    (best, day, idx, all) => (day.focusMin > all[best].focusMin ? idx : best),
+    0,
+  );
+  const bestDayLabel = DAY_NAMES[bestDayIdx] ?? '—';
   const completedCount = state.quests.filter((q) => q.status === 'completed').length;
+  const unlockedBadges = state.badges.filter((badge) => badge.unlocked).length;
+
+  // XP and activity per day of the current month, from the XP log.
+  const today = todayIso();
+  const monthPrefix = today.slice(0, 7);
+  const daysInMonth = new Date(
+    Number(today.slice(0, 4)),
+    Number(today.slice(5, 7)),
+    0,
+  ).getDate();
+
+  const xpByDay = Array.from({ length: daysInMonth }, () => 0);
+  for (const entry of state.xpLog) {
+    if (entry.kind === 'decay') continue;
+    const date = entry.date.slice(0, 10);
+    if (!date.startsWith(monthPrefix)) continue;
+    const day = Number(date.slice(8, 10)) - 1;
+    if (day >= 0 && day < daysInMonth) xpByDay[day] += Math.max(0, entry.xp);
+  }
+
+  const monthXpTotal = xpByDay.reduce((a, b) => a + b, 0);
+
+  // One bar per week of the month: days 1-7, 8-14, and so on.
+  const weekXp = Array.from({ length: Math.ceil(daysInMonth / 7) }, (_, week) =>
+    xpByDay.slice(week * 7, week * 7 + 7).reduce((a, b) => a + b, 0),
+  );
+  const maxWeekXp = Math.max(...weekXp, 1);
+  const bestWeekIdx = weekXp.length > 0 ? weekXp.indexOf(Math.max(...weekXp)) : -1;
+
+  // XP points received per day, one series per month (up to three months).
+  const dataMonthIds = new Set(
+    state.xpLog
+      .filter((entry) => entry.kind !== 'decay')
+      .map((entry) => entry.date.slice(0, 7)),
+  );
+  const monthIds = [...new Set([...state.months.map((m) => m.id), ...dataMonthIds])].sort();
+  const monthList = monthIds.slice(-3).map(
+    (id) =>
+      state.months.find((m) => m.id === id) ?? {
+        id,
+        label: new Date(Number(id.slice(0, 4)), Number(id.slice(5, 7)) - 1, 1).toLocaleString('en-US', { month: 'short', year: 'numeric' }),
+        questsCompleted: 0,
+        focusHours: 0,
+        xpEarned: 0,
+        activeDays: 0,
+        gymSessions: 0,
+        longestFocusMin: 0,
+        weeklyQuests: [0, 0, 0, 0],
+      },
+  );
+  const monthSeries = monthList.slice(0, 3).map((m) => {
+    const len = new Date(Number(m.id.slice(0, 4)), Number(m.id.slice(5, 7)), 0).getDate();
+    const arr: number[] = Array.from({ length: len }, () => 0);
+    for (const entry of state.xpLog) {
+      if (entry.kind === 'decay') continue;
+      const date = entry.date.slice(0, 10);
+      if (!date.startsWith(m.id)) continue;
+      const day = Number(date.slice(8, 10)) - 1;
+      if (day >= 0 && day < len) arr[day] += Math.max(0, entry.xp);
+    }
+    return { m, arr };
+  });
+  const monthChartMax = Math.max(1, ...monthSeries.flatMap((s) => s.arr));
+  const monthChartMaxLen = Math.max(...monthSeries.map((s) => s.arr.length), 1);
+  const chartW = 320;
+  const chartH = 150;
+  const chartPadX = 24;
+  const chartPadTop = 14;
+  const chartPadBottom = 24;
+  const chartPlotW = chartW - chartPadX * 2;
+  const chartPlotH = chartH - chartPadTop - chartPadBottom;
+  const chartX = (i: number) =>
+    monthChartMaxLen <= 1 ? chartPadX : chartPadX + (i / (monthChartMaxLen - 1)) * chartPlotW;
+  const chartY = (xp: number) =>
+    chartPadTop + chartPlotH - (xp / monthChartMax) * chartPlotH;
+
+  /* ----------------------------- Categories ----------------------------- */
+
+  const categoryList = Object.values(state.categories);
+  const bestFocusMonth = Math.max(...state.months.map((m) => m.focusHours), 0);
+  const monthCatXp = categoryList.reduce((acc, cat) => acc + cat.monthly.xp, 0);
+  const monthCatTarget = categoryList.reduce((acc, cat) => acc + cat.monthly.targetXp, 0);
+  const completionOf = (cat: { monthly: { xp: number; targetXp: number } }) =>
+    cat.monthly.targetXp > 0 ? cat.monthly.xp / cat.monthly.targetXp : 0;
+  // Average completion across all categories (each one capped at 100% for this card).
+  const avgCategoryPct =
+    categoryList.length > 0
+      ? Math.round(
+          (categoryList.reduce((acc, cat) => acc + Math.min(1, completionOf(cat)), 0) /
+            categoryList.length) *
+            100,
+        )
+      : 0;
+  // Strongest category = highest percentage of its own target, not most raw XP.
+  const topCategory = categoryList.reduce(
+    (best, cat) => (completionOf(cat) > completionOf(best) ? cat : best),
+    categoryList[0] ?? { key: '', label: '—', monthly: { monthId: '', xp: 0, targetXp: 0 } },
+  );
+
+  // Pie chart: each slice is one category target over the total of all targets.
+  const targetTotal = monthCatTarget;
+  const pieRadius = 42;
+  const pieCircumference = 2 * Math.PI * pieRadius;
+  let pieOffset = 0;
+  const pieSlices = categoryList.map((cat) => {
+    const share = targetTotal > 0 ? cat.monthly.targetXp / targetTotal : 0;
+    const midAngle = (pieOffset + share / 2) * Math.PI * 2 - Math.PI / 2;
+    // Every percentage sits outside the ring.
+    const labelRadius = 66;
+    const slice = {
+      key: cat.key,
+      label: cat.label,
+      target: cat.monthly.targetXp,
+      share,
+      offset: pieOffset,
+      // Same colour source as the quest tiles: the colour stored on the category.
+      color: getCategoryMeta(cat.key, cat.color).tint,
+      labelX: 60 + Math.cos(midAngle) * labelRadius,
+      labelY: 60 + Math.sin(midAngle) * labelRadius,
+    };
+    pieOffset += share;
+    return slice;
+  });
+  const pieGap = 4;
+
+  /* ------------------------------- Compare ------------------------------ */
 
   const monthA = state.months.find((m) => m.id === monthAId) ?? state.months[state.months.length - 1];
   const monthB = state.months.find((m) => m.id === monthBId) ?? state.months[state.months.length - 2];
-
   const bestMonth = [...state.months].sort((a, b) => b.xpEarned - a.xpEarned)[0];
   const overallDeltaPct =
     monthB.xpEarned > 0
       ? Math.round(((monthA.xpEarned - monthB.xpEarned) / monthB.xpEarned) * 100)
       : 0;
-
-  const formatPct = (a: number, b: number, unit = '') => {
-    if (unit) {
-      const diff = a - b;
-      return `${diff >= 0 ? '+' : ''}${diff}${unit}`;
-    }
-    if (b === 0) return '+0%';
-    const pct = Math.round(((a - b) / b) * 100);
-    return `${pct >= 0 ? '+' : ''}${pct}%`;
-  };
-
-  const maxBarFocus = Math.max(...state.weeklyProgress.map((w) => w.focusMin), 60);
   const maxTrendXp = Math.max(...state.months.map((m) => m.xpEarned), 100);
+
+  const compareRows = [
+    {
+      label: 'Quests completed',
+      a: monthA.questsCompleted,
+      b: monthB.questsCompleted,
+      show: (v: number) => String(v),
+      change: formatPct(monthA.questsCompleted, monthB.questsCompleted),
+    },
+    {
+      label: 'Focus hours',
+      a: monthA.focusHours,
+      b: monthB.focusHours,
+      show: (v: number) => `${v}h`,
+      change: formatPct(monthA.focusHours, monthB.focusHours),
+    },
+    {
+      label: 'XP earned',
+      a: monthA.xpEarned,
+      b: monthB.xpEarned,
+      show: (v: number) => v.toLocaleString(),
+      change: formatPct(monthA.xpEarned, monthB.xpEarned),
+    },
+    {
+      label: 'Active days',
+      a: monthA.activeDays,
+      b: monthB.activeDays,
+      show: (v: number) => String(v),
+      change: formatPct(monthA.activeDays, monthB.activeDays, ' days'),
+    },
+    {
+      label: 'Fitness (S)',
+      a: monthA.gymSessions,
+      b: monthB.gymSessions,
+      show: (v: number) => String(v),
+      change: formatPct(monthA.gymSessions, monthB.gymSessions, ''),
+    },
+    {
+      label: 'Longest focus',
+      a: monthA.longestFocusMin,
+      b: monthB.longestFocusMin,
+      show: (v: number) => `${Math.floor(v / 60)}h ${v % 60}m`,
+      change: formatPct(monthA.longestFocusMin, monthB.longestFocusMin, ' min'),
+    },
+  ];
+
+  const trendPoints = state.months.map((m, i) => {
+    const x = 24 + (i * 272) / Math.max(1, state.months.length - 1);
+    const y = 104 - (m.xpEarned / maxTrendXp) * 80;
+    return { x, y, m };
+  });
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-      {/* Sub-tabs: Overview / Monthly Compare */}
+      {/* Sub-tabs: Overview / Categories / Monthly Compare */}
       <div className="card" style={{ paddingBlockEnd: 'var(--space-3)' }}>
         <div className="section-head" style={{ marginBlockEnd: '10px' }}>
           <h2 className="section-title">
@@ -58,223 +329,399 @@ export function StatsScreen({ state, onUpdateNextMonthGoal }: StatsScreenProps) 
           <span className="pill pill-cyan">Always compare to your past self</span>
         </div>
         <div className="tablist" role="tablist" aria-label="Stats views">
-          <button
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === 'overview'}
-            onClick={() => setTab('overview')}
-          >
-            Overview
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === 'compare'}
-            onClick={() => setTab('compare')}
-          >
-            Monthly Compare
-          </button>
+          {(
+            [
+              ['overview', 'Overview'],
+              ['categories', 'Categories'],
+              ['compare', 'Monthly Compare'],
+            ] as [StatsTab, string][]
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              className="tab-btn"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
-      {tab === 'overview' ? (
+      {tab === 'overview' && (
         <>
-          {/* HUD metric tiles (gradient cards from the reference sheet) */}
           <div className="grid-4">
-            <div className="metric-tile metric-blue">
-              <small>Weekly Tasks</small>
-              <span className="metric-value">{totalTasksWeek + completedCount}</span>
-              <div className="metric-spark">
-                <Sparkline path="M1 16 L9 9 L15 13 L23 5 L31 11 L39 7 L47 12 L55 4 L63 8" />
-              </div>
-              <span className="metric-delta">+12% vs. last week</span>
-            </div>
-            <div className="metric-tile metric-teal">
-              <small>Weekly Focus</small>
-              <span className="metric-value">{focusHoursStr}</span>
-              <div className="metric-spark">
-                <Sparkline path="M1 15 L9 14 L17 8 L25 12 L33 6 L41 10 L49 5 L57 9 L63 6" />
-              </div>
-              <span className="metric-delta">+3% vs. last week</span>
-            </div>
-            <div className="metric-tile metric-violet">
-              <small>Streak</small>
-              <span className="metric-value">{state.player.streak}d</span>
-              <div className="metric-spark">
-                <Sparkline path="M1 17 L8 13 L14 16 L21 7 L28 11 L35 4 L42 12 L49 8 L56 13 L63 5" />
-              </div>
-              <span className="metric-delta">+1% vs. last week</span>
-            </div>
-            <div className="metric-tile metric-amber">
-              <small>Overall XP</small>
-              <span className="metric-value">{state.player.overallGoal.currentXp.toLocaleString()}</span>
-              <div className="metric-spark">
-                <Sparkline path="M1 18 L9 15 L16 9 L24 13 L31 6 L39 10 L46 5 L54 11 L63 7" />
-              </div>
-              <span className="metric-delta">+20% vs. last week</span>
-            </div>
+            <MetricTile
+              tone="blue"
+              label="Weekly Tasks"
+              value={totalTasksWeek}
+              spark="M1 16 L9 9 L15 13 L23 5 L31 11 L39 7 L47 12 L55 4 L63 8"
+              delta={`+${completedCount} finished quests`}
+            />
+            <MetricTile
+              tone="teal"
+              label="Weekly Focus"
+              value={focusHoursStr}
+              spark="M1 15 L9 14 L17 8 L25 12 L33 6 L41 10 L49 5 L57 9 L63 6"
+              delta={`about ${avgFocusDay}m per day`}
+            />
+            <MetricTile
+              tone="violet"
+              label="Badges Unlocked"
+              value={`${unlockedBadges}/${state.badges.length}`}
+              spark="M1 17 L8 13 L14 16 L21 7 L28 11 L35 4 L42 12 L49 8 L56 13 L63 5"
+              delta="earned so far"
+            />
+            <MetricTile
+              tone="amber"
+              label="Overall XP"
+              value={state.player.overallGoal.currentXp.toLocaleString()}
+              spark="M1 18 L9 15 L16 9 L24 13 L31 6 L39 10 L46 5 L54 11 L63 7"
+              delta={`${state.player.xp}/${state.player.xpToNext} XP to Lv ${state.player.level + 1}`}
+            />
           </div>
 
-          {/* Individual Category Trackers + Connected Radar */}
-          <div className="grid-2">
-            <section className="card" aria-label="Individual category trackers">
-              <div className="section-head">
-                <h3 className="section-title">
-                  <Target size={18} style={{ color: 'var(--primary-glow)' }} aria-hidden="true" />
-                  Category Trackers
-                </h3>
-                <span className="muted" style={{ fontSize: '0.8rem' }}>
-                  5 connected domains
-                </span>
+          <Panel
+            title="Personal Records"
+            className="card card-gold"
+            icon={<Award size={18} style={{ color: 'var(--accent)' }} aria-hidden="true" />}
+            note={<span className="pill pill-gold">Your best so far</span>}
+          >
+            <div className="grid-4">
+              <RecordTile label="Best single day" value={state.records.bestDayQuests} unit="quests" />
+              <RecordTile label="Longest streak" value={state.records.longestStreak} unit="days" />
+              <RecordTile
+                label="Longest deep focus"
+                value={`${Math.floor(state.records.longestFocusMin / 60)}h ${state.records.longestFocusMin % 60}m`}
+                unit="single session"
+              />
+              <RecordTile
+                label="Highest focus banked in a month"
+                value={`${Math.floor(bestFocusMonth)}h`}
+                unit="best month"
+              />
+            </div>
+          </Panel>
+
+          {/* Week progress and month progress, side by side */}
+          <div className="grid-equal-2">
+            <Panel
+              title="Weekly Progress"
+              icon={<TrendingUp size={17} style={{ color: 'var(--secondary)' }} aria-hidden="true" />}
+              note={<span className="pill pill-cyan">Best day: {bestDayLabel}</span>}
+            >
+              <div className="week-summary">
+                <div>
+                  <small>Tasks</small>
+                  <span className="mono">{totalTasksWeek}</span>
+                </div>
+                <div>
+                  <small>Focus</small>
+                  <span className="mono">{focusHoursStr}</span>
+                </div>
+                <div>
+                  <small>Daily avg</small>
+                  <span className="mono">{formatMinutes(avgFocusDay)}</span>
+                </div>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {Object.values(state.categories).map((cat) => {
-                  const pct = Math.min(100, Math.round((cat.xp / cat.nextXp) * 100));
+
+              <div className="week-bars" role="img" aria-label="XP for each week of this month">
+                {weekXp.map((xp, idx) => (
+                  <div className="week-bar-col" key={`week-${idx}`}>
+                    <div className="week-bar-track">
+                      <div
+                        className={`week-bar ${idx === bestWeekIdx ? 'is-best' : ''}`}
+                        style={{ blockSize: `${Math.max(4, Math.round((xp / maxWeekXp) * 100))}%` }}
+                        title={`Week ${idx + 1}: ${xp} XP`}
+                      >
+                        {idx === bestWeekIdx && <span className="week-bar-tip">{xp} XP</span>}
+                      </div>
+                    </div>
+                    <span className="week-bar-label">W{idx + 1}</span>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+
+            <Panel
+              title="Monthly Progress"
+              icon={<TrendingUp size={17} style={{ color: 'var(--primary-glow)' }} aria-hidden="true" />}
+              note={<span className="pill pill-violet">{monthXpTotal.toLocaleString()} XP this month</span>}
+            >
+              <div className="month-line-legend">
+                {monthSeries.map(({ m, arr }, i) => (
+                  <span key={`legend-${m.id}`} className="month-line-legend-item">
+                    <span
+                      className="month-line-swatch"
+                      style={{ background: CHART_COLORS[i % CHART_COLORS.length] }}
+                    />
+                    <span style={{ color: CHART_COLORS[i % CHART_COLORS.length] }}>{m.label}</span>
+                    <span className="mono muted">
+                      {arr.reduce((a, b) => a + b, 0).toLocaleString()} XP
+                    </span>
+                  </span>
+                ))}
+              </div>
+              <svg
+                viewBox={`0 0 ${chartW} ${chartH}`}
+                style={{ inlineSize: '100%', blockSize: 'auto' }}
+                role="img"
+                aria-label="XP points received each day, one line per month"
+              >
+                {[0, 0.5, 1].map((f) => {
+                  const y = chartY(monthChartMax * f);
                   return (
-                    <div
-                      key={cat.key}
-                      style={{
-                        padding: '10px 12px',
-                        borderRadius: 'var(--radius-md)',
-                        background: 'var(--surface-raised)',
-                        border: '1px solid var(--border)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '6px',
-                      }}
+                    <g key={`ygrid-${f}`}>
+                      <line
+                        x1={chartPadX}
+                        y1={y}
+                        x2={chartPadX + chartPlotW}
+                        y2={y}
+                        stroke="var(--border)"
+                        strokeWidth="1"
+                      />
+                      <text
+                        x={chartPadX - 6}
+                        y={y + 3}
+                        textAnchor="end"
+                        fill="var(--text-muted)"
+                        fontSize="9"
+                        fontFamily="var(--font-mono)"
+                      >
+                        {Math.round(monthChartMax * f)}
+                      </text>
+                    </g>
+                  );
+                })}
+                <line
+                  x1={chartPadX}
+                  y1={chartPadTop + chartPlotH}
+                  x2={chartPadX + chartPlotW}
+                  y2={chartPadTop + chartPlotH}
+                  stroke="var(--border)"
+                  strokeWidth="1"
+                />
+                <line
+                  x1={chartPadX}
+                  y1={chartPadTop}
+                  x2={chartPadX}
+                  y2={chartPadTop + chartPlotH}
+                  stroke="var(--border)"
+                  strokeWidth="1"
+                />
+                {[1, Math.ceil(monthChartMaxLen / 2), monthChartMaxLen].map((day) => (
+                  <text
+                    key={`day-${day}`}
+                    x={chartX(day - 1)}
+                    y={chartH - 8}
+                    textAnchor="middle"
+                    fill="var(--text-muted)"
+                    fontSize="9"
+                    fontFamily="var(--font-mono)"
+                  >
+                    {day}
+                  </text>
+                ))}
+                {monthSeries.map(({ m, arr }, i) => {
+                  const color = CHART_COLORS[i % CHART_COLORS.length];
+                  return (
+                    <g key={m.id}>
+                      <polyline
+                        fill="none"
+                        stroke={color}
+                        strokeWidth="1.3"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        points={arr.map((xp, d) => `${chartX(d).toFixed(1)},${chartY(xp).toFixed(1)}`).join(' ')}
+                      />
+                      {arr.map((xp, d) =>
+                        d % 2 === 0 ? (
+                          <circle
+                            key={`pt-${m.id}-${d}`}
+                            cx={chartX(d)}
+                            cy={chartY(xp)}
+                            r="2.2"
+                            fill={color}
+                            stroke="var(--bg)"
+                            strokeWidth="1"
+                          >
+                            <title>{`${m.label} · day ${d + 1}: ${xp} XP`}</title>
+                          </circle>
+                        ) : null,
+                      )}
+                    </g>
+                  );
+                })}
+              </svg>
+            </Panel>
+          </div>
+
+          <Panel
+            title="Activity Heatmap"
+            icon={<Calendar size={17} style={{ color: 'var(--secondary)' }} aria-hidden="true" />}
+            note="One cell per day · 24 weeks"
+          >
+            <Heatmap days={state.heatLog} />
+          </Panel>
+        </>
+      )}
+
+      {tab === 'categories' && (
+        <>
+          <div className="grid-4">
+            <MetricTile
+              tone="blue"
+              label="Category XP this month"
+              value={monthCatXp.toLocaleString()}
+              delta={`of ${monthCatTarget.toLocaleString()} target`}
+            />
+            <MetricTile
+              tone="teal"
+              label="Average completion"
+              value={`${avgCategoryPct}%`}
+              delta={`across ${categoryList.length} categories`}
+            />
+            <MetricTile
+              tone="violet"
+              label="Strongest category"
+              value={topCategory.label}
+              delta={`${Math.round(completionOf(topCategory) * 100)}% of its target`}
+              small
+            />
+            <MetricTile
+              tone="amber"
+              label="Categories on target"
+              value={`${categoryList.filter((cat) => cat.monthly.xp >= cat.monthly.targetXp).length}/${categoryList.length}`}
+              delta="this month"
+            />
+          </div>
+
+          <div className="grid-2 cat-layout">
+            <Panel
+              title="Category Trackers"
+              icon={<Target size={18} style={{ color: 'var(--primary-glow)' }} aria-hidden="true" />}
+              action={
+                <button type="button" className="btn-ghost" onClick={onEditCategoryTargets}>
+                  <Pencil size={14} aria-hidden="true" />
+                  Edit targets
+                </button>
+              }
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {categoryList.map((cat) => (
+                  <div key={cat.key} className="category-tracker">
+                    <XpBar
+                      label={cat.label}
+                      current={cat.monthly.xp}
+                      target={cat.monthly.targetXp}
+                      unit="XP"
+                      tone="cyan"
+                      ariaLabel={`${cat.label} monthly target`}
+                    />
+                  </div>
+                ))}
+              </div>
+            </Panel>
+
+            <div className="cat-visual-col">
+              <section className="cat-radar-block" aria-label="Connected Category Radar">
+                <StatRadar categories={state.categories} compact />
+              </section>
+
+              <Panel
+                title="Category Target Split"
+                className="card cat-visual-panel"
+                icon={<PieChart size={18} style={{ color: 'var(--secondary)' }} aria-hidden="true" />}
+                note="Share of all category targets"
+              >
+                <div className="cat-visual-body cat-pie-layout">
+                  <svg
+                    viewBox="-14 -14 148 148"
+                    className="cat-pie-svg"
+                    role="img"
+                    aria-label="Pie chart of category targets"
+                  >
+                    {targetTotal > 0 &&
+                      pieSlices.map((slice) =>
+                        slice.share > 0 ? (
+                          <g key={slice.key}>
+                            <circle
+                              cx="60"
+                              cy="60"
+                              r={pieRadius}
+                              fill="none"
+                              stroke={slice.color}
+                              strokeOpacity="0.72"
+                              strokeWidth="16"
+                              strokeDasharray={`${Math.max(0.5, slice.share * pieCircumference - pieGap).toFixed(2)} ${pieCircumference.toFixed(2)}`}
+                              strokeDashoffset={`${(-slice.offset * pieCircumference).toFixed(2)}`}
+                              transform="rotate(-90 60 60)"
+                            >
+                              <title>{`${slice.label}: ${slice.target} XP target (${Math.round(slice.share * 100)}%)`}</title>
+                            </circle>
+                            <text
+                              x={slice.labelX}
+                              y={slice.labelY}
+                              textAnchor="middle"
+                              dominantBaseline="middle"
+                              fill={slice.color}
+                              fontSize={7.5}
+                              fontWeight="700"
+                              fontFamily="var(--font-mono)"
+                              style={{ pointerEvents: 'none' }}
+                            >
+                              {Math.round(slice.share * 100)}%
+                            </text>
+                          </g>
+                        ) : null,
+                      )}
+                    <text
+                      x="60"
+                      y="57"
+                      textAnchor="middle"
+                      fill="var(--text)"
+                      fontSize="15"
+                      fontWeight="700"
+                      fontFamily="var(--font-mono)"
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontWeight: 700 }}>{cat.label}</span>
-                        <span className="mono" style={{ fontSize: '0.8rem', color: 'var(--secondary)' }}>
-                          Lv {cat.level} · {cat.xp}/{cat.nextXp} XP · Month {cat.monthly.xp}/
-                          {cat.monthly.targetXp} XP
+                      {targetTotal.toLocaleString()}
+                    </text>
+                    <text
+                      x="60"
+                      y="70"
+                      textAnchor="middle"
+                      fill="var(--text-muted)"
+                      fontSize="6.5"
+                      fontFamily="var(--font-mono)"
+                      letterSpacing="0.08em"
+                    >
+                      TARGET XP
+                    </text>
+                  </svg>
+                  <div className="cat-pie-legend">
+                    {pieSlices.map((slice) => (
+                      <div key={`pie-${slice.key}`} className="cat-pie-legend-row">
+                        <span
+                          className="cat-pie-dot"
+                          style={{ background: slice.color }}
+                        />
+                        <span className="cat-pie-label">{slice.label}</span>
+                        <span className="mono muted cat-pie-meta">
+                          {slice.target.toLocaleString()} XP
                         </span>
                       </div>
-                      <div className="xp-track">
-                        <div
-                          className="xp-fill xp-fill-cyan"
-                          style={{ inlineSize: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className="card" aria-label="Connected category graph">
-              <div className="section-head">
-                <h3 className="section-title">Connected Category Radar</h3>
-              </div>
-              <StatRadar categories={state.categories} />
-            </section>
-          </div>
-
-          {/* Heatmap + Weekly Chart */}
-          <div className="grid-equal-2">
-            <section className="card" aria-label="Activity heatmap">
-              <div className="section-head">
-                <h3 className="section-title">
-                  <Calendar size={17} style={{ color: 'var(--secondary)' }} aria-hidden="true" />
-                  Activity Heatmap
-                </h3>
-              </div>
-              <Heatmap
-                days={state.heatmapDays}
-                inactiveDays={decayState(state.player, todayIso(), state.busyDays).inactiveDays}
-                busyDays={state.busyDays}
-              />
-            </section>
-
-            <section className="card" aria-label="Weekly progress chart">
-              <div className="section-head">
-                <h3 className="section-title">Weekly: Tasks & Focus</h3>
-                <span className="pill pill-cyan">+18% vs last week</span>
-              </div>
-
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(7, 1fr)',
-                  gap: '10px',
-                  alignItems: 'end',
-                  blockSize: '132px',
-                  paddingBlockStart: '10px',
-                }}
-              >
-                {state.weeklyProgress.map((item, idx) => {
-                  const hPct = Math.max(14, Math.round((item.focusMin / maxBarFocus) * 100));
-                  return (
-                    <div
-                      key={`${item.day}-${idx}`}
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        gap: '5px',
-                        blockSize: '100%',
-                        justifyContent: 'flex-end',
-                      }}
-                    >
-                      <span className="mono muted" style={{ fontSize: '0.68rem' }}>
-                        {item.tasks}q
-                      </span>
-                      <div className="hud-vbar-wrap" title={`${item.tasks} tasks, ${item.focusMin}m focus`}>
-                        <div className="hud-vbar-fill" style={{ blockSize: `${hPct}%` }} />
-                      </div>
-                      <span className="mono muted" style={{ fontSize: '0.7rem' }}>
-                        {item.day}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          </div>
-
-          {/* Personal Records + Proof Wall */}
-          <div className="grid-equal-2">
-            <section className="card" aria-label="Personal records">
-              <div className="section-head">
-                <h3 className="section-title">
-                  <Award size={18} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-                  Personal Records
-                </h3>
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <div className="stat-pill" style={{ justifyContent: 'space-between' }}>
-                  <span>Best single day</span>
-                  <span className="mono" style={{ color: 'var(--secondary)', fontWeight: 700 }}>
-                    {state.records.bestDayQuests} quests
-                  </span>
+                    ))}
+                  </div>
                 </div>
-                <div className="stat-pill" style={{ justifyContent: 'space-between' }}>
-                  <span>Longest streak</span>
-                  <span className="mono" style={{ color: 'var(--primary-glow)', fontWeight: 700 }}>
-                    {state.records.longestStreak} days
-                  </span>
-                </div>
-                <div className="stat-pill" style={{ justifyContent: 'space-between' }}>
-                  <span>Longest deep focus</span>
-                  <span className="mono" style={{ color: 'var(--accent)', fontWeight: 700 }}>
-                    {Math.floor(state.records.longestFocusMin / 60)}h {state.records.longestFocusMin % 60}m
-                  </span>
-                </div>
-              </div>
-            </section>
-
-            <section className="card" aria-label="Proof wall">
-              <div className="section-head">
-                <h3 className="section-title">Proof Wall (Timeline)</h3>
-              </div>
-              <ActivityTimeline activities={state.activities} limit={5} />
-            </section>
+              </Panel>
+            </div>
           </div>
         </>
-      ) : (
-        /* 4b. MONTHLY COMPARISON */
+      )}
+
+      {tab === 'compare' && (
         <>
           <section className="card card-cyan" aria-label="Monthly comparison selector">
             <div
@@ -312,11 +759,7 @@ export function StatsScreen({ state, onUpdateNextMonthGoal }: StatsScreenProps) 
                 </select>
               </div>
 
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => setMonthBId(bestMonth.id)}
-              >
+              <button type="button" className="btn-secondary" onClick={() => setMonthBId(bestMonth.id)}>
                 Quick: vs Best Month ({bestMonth.label.split(' ')[0]})
               </button>
             </div>
@@ -348,14 +791,8 @@ export function StatsScreen({ state, onUpdateNextMonthGoal }: StatsScreenProps) 
             </div>
           </section>
 
-          {/* Responsive Comparison Table */}
           <section className="card" aria-label="Monthly comparison metrics">
-            <div
-              tabIndex={0}
-              role="region"
-              aria-labelledby="compare-table-caption"
-              className="table-wrapper"
-            >
+            <div tabIndex={0} role="region" aria-labelledby="compare-table-caption" className="table-wrapper">
               <table
                 className="compare-table"
                 style={
@@ -363,7 +800,7 @@ export function StatsScreen({ state, onUpdateNextMonthGoal }: StatsScreenProps) 
                     '--col-2': `"${monthA.label.split(' ')[0]}"`,
                     '--col-3': `"${monthB.label.split(' ')[0]}"`,
                     '--col-4': '"Change"',
-                  } as React.CSSProperties
+                  } as CSSProperties
                 }
               >
                 <caption
@@ -388,72 +825,32 @@ export function StatsScreen({ state, onUpdateNextMonthGoal }: StatsScreenProps) 
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <th>Quests completed</th>
-                    <td className="mono">{monthA.questsCompleted}</td>
-                    <td className="mono muted">{monthB.questsCompleted}</td>
-                    <td className="mono" style={{ color: monthA.questsCompleted >= monthB.questsCompleted ? 'var(--success)' : 'var(--danger)' }}>
-                      {formatPct(monthA.questsCompleted, monthB.questsCompleted)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>Focus hours</th>
-                    <td className="mono">{monthA.focusHours}h</td>
-                    <td className="mono muted">{monthB.focusHours}h</td>
-                    <td className="mono" style={{ color: monthA.focusHours >= monthB.focusHours ? 'var(--success)' : 'var(--danger)' }}>
-                      {formatPct(monthA.focusHours, monthB.focusHours)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>XP earned</th>
-                    <td className="mono">{monthA.xpEarned.toLocaleString()}</td>
-                    <td className="mono muted">{monthB.xpEarned.toLocaleString()}</td>
-                    <td className="mono" style={{ color: monthA.xpEarned >= monthB.xpEarned ? 'var(--success)' : 'var(--danger)' }}>
-                      {formatPct(monthA.xpEarned, monthB.xpEarned)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>Active days</th>
-                    <td className="mono">{monthA.activeDays}</td>
-                    <td className="mono muted">{monthB.activeDays}</td>
-                    <td className="mono" style={{ color: monthA.activeDays >= monthB.activeDays ? 'var(--success)' : 'var(--danger)' }}>
-                      {formatPct(monthA.activeDays, monthB.activeDays, ' days')}
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>Gym sessions</th>
-                    <td className="mono">{monthA.gymSessions}</td>
-                    <td className="mono muted">{monthB.gymSessions}</td>
-                    <td className="mono" style={{ color: monthA.gymSessions >= monthB.gymSessions ? 'var(--success)' : 'var(--danger)' }}>
-                      {formatPct(monthA.gymSessions, monthB.gymSessions, '')}
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>Longest focus</th>
-                    <td className="mono">
-                      {Math.floor(monthA.longestFocusMin / 60)}h {monthA.longestFocusMin % 60}m
-                    </td>
-                    <td className="mono muted">
-                      {Math.floor(monthB.longestFocusMin / 60)}h {monthB.longestFocusMin % 60}m
-                    </td>
-                    <td className="mono" style={{ color: monthA.longestFocusMin >= monthB.longestFocusMin ? 'var(--success)' : 'var(--danger)' }}>
-                      {formatPct(monthA.longestFocusMin, monthB.longestFocusMin, ' min')}
-                    </td>
-                  </tr>
+                  {compareRows.map((row) => (
+                    <tr key={row.label}>
+                      <th>{row.label}</th>
+                      <td className="mono">{row.show(row.a)}</td>
+                      <td className="mono muted">{row.show(row.b)}</td>
+                      <td
+                        className="mono"
+                        style={{ color: row.a >= row.b ? 'var(--success)' : 'var(--danger)' }}
+                      >
+                        {row.change}
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
+            <p className="muted" style={{ fontSize: '0.74rem', marginBlockStart: '8px' }}>
+              Fitness sessions are taken from the saved monthly summary for each month (demo data). They are not derived from XP. Difficulty level: small (S).
+            </p>
           </section>
 
-          {/* Week by week + 6-month trend */}
           <div className="grid-equal-2">
-            <section className="card" aria-label="Week by week quests">
-              <div className="section-head">
-                <h3 className="section-title">Week by Week (Quests)</h3>
-                <span className="muted" style={{ fontSize: '0.78rem' }}>
-                  Cyan = {monthA.label.split(' ')[0]} · Muted = {monthB.label.split(' ')[0]}
-                </span>
-              </div>
+            <Panel
+              title="Week by Week (Quests)"
+              note={`Cyan = ${monthA.label.split(' ')[0]} · Muted = ${monthB.label.split(' ')[0]}`}
+            >
               <div
                 style={{
                   display: 'grid',
@@ -498,88 +895,42 @@ export function StatsScreen({ state, onUpdateNextMonthGoal }: StatsScreenProps) 
                   );
                 })}
               </div>
-            </section>
+            </Panel>
 
-            <section className="card" aria-label="6-month XP trend">
-              <div className="section-head">
-                <h3 className="section-title">6-Month Trend (XP)</h3>
-              </div>
-              <svg viewBox="0 0 320 130" style={{ inlineSize: '100%', blockSize: 'auto' }} role="img" aria-label="6 month XP progression line chart">
-                {(() => {
-                  const pts = state.months.map((m, i) => {
-                    const x = 24 + (i * 272) / Math.max(1, state.months.length - 1);
-                    const y = 104 - (m.xpEarned / maxTrendXp) * 80;
-                    return { x, y, m };
-                  });
-                  const line = pts.map((p) => `${p.x},${p.y}`).join(' ');
-                  return (
-                    <>
-                      <polyline
-                        fill="none"
-                        stroke="var(--primary-glow)"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        points={line}
-                        style={{ filter: 'drop-shadow(0 0 8px var(--primary-shadow))' }}
-                      />
-                      {pts.map((p) => (
-                        <g key={p.m.id}>
-                          <circle cx={p.x} cy={p.y} r="4.5" fill="var(--secondary)" stroke="var(--bg)" strokeWidth="2" />
-                          <text
-                            x={p.x}
-                            y="122"
-                            textAnchor="middle"
-                            fill="var(--text-muted)"
-                            fontSize="9"
-                            fontFamily="var(--font-mono)"
-                          >
-                            {p.m.label.slice(0, 3)}
-                          </text>
-                        </g>
-                      ))}
-                    </>
-                  );
-                })()}
-              </svg>
-            </section>
-          </div>
-
-          {/* Insight & Next Month Goal */}
-          <section className="card card-violet" aria-label="Monthly insight and goal">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <span className="pill pill-violet" style={{ alignSelf: 'flex-start' }}>
-                <Flame size={12} aria-hidden="true" />
-                INSIGHT
-              </span>
-              <p style={{ fontWeight: 600 }}>
-                Focus {formatPct(monthA.focusHours, monthB.focusHours)}, gym{' '}
-                {formatPct(monthA.gymSessions, monthB.gymSessions, '')} sessions. Best week in{' '}
-                {monthA.label.split(' ')[0]}: W
-                {monthA.weeklyQuests.indexOf(Math.max(...monthA.weeklyQuests)) + 1}.
-              </p>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  onUpdateNextMonthGoal(goalDraft);
-                  setGoalSaved(true);
-                  setTimeout(() => setGoalSaved(false), 1800);
-                }}
-                style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
+            <Panel title="6-Month Trend (XP)">
+              <svg
+                viewBox="0 0 320 130"
+                style={{ inlineSize: '100%', blockSize: 'auto' }}
+                role="img"
+                aria-label="6 month XP progression line chart"
               >
-                <input
-                  type="text"
-                  aria-label="Next month goal"
-                  value={goalDraft}
-                  onChange={(e) => setGoalDraft(e.target.value)}
-                  style={{ flex: '1 1 240px' }}
+                <polyline
+                  fill="none"
+                  stroke="var(--primary-glow)"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  points={trendPoints.map((p) => `${p.x},${p.y}`).join(' ')}
+                  style={{ filter: 'drop-shadow(0 0 8px var(--primary-shadow))' }}
                 />
-                <button type="submit" className="btn-primary">
-                  {goalSaved ? 'Goal Saved!' : 'Set Dec Goal'}
-                </button>
-              </form>
-            </div>
-          </section>
+                {trendPoints.map((p) => (
+                  <g key={p.m.id}>
+                    <circle cx={p.x} cy={p.y} r="4.5" fill="var(--secondary)" stroke="var(--bg)" strokeWidth="2" />
+                    <text
+                      x={p.x}
+                      y="122"
+                      textAnchor="middle"
+                      fill="var(--text-muted)"
+                      fontSize="9"
+                      fontFamily="var(--font-mono)"
+                    >
+                      {p.m.label.slice(0, 3)}
+                    </text>
+                  </g>
+                ))}
+              </svg>
+            </Panel>
+          </div>
         </>
       )}
     </div>

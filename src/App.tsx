@@ -1,9 +1,12 @@
 import { useState } from 'react';
+import { BadgeCongratsModal } from './components/BadgeCongratsModal';
+import { DayReviewModal } from './components/DayReviewModal';
 import { InactiveBanner } from './components/InactiveBanner';
 import { LevelDownModal } from './components/LevelDownModal';
 import { LevelUpOverlay } from './components/LevelUpOverlay';
 import { Navbar } from './components/Navbar';
 import { PlayerHeader } from './components/PlayerHeader';
+import { ProjectCompleteModal } from './components/ProjectCompleteModal';
 import { RewardDropModal } from './components/RewardDropModal';
 import { FocusArenaScreen } from './screens/FocusArenaScreen';
 import { ForgeScreen } from './screens/ForgeScreen';
@@ -14,14 +17,20 @@ import { StatsScreen } from './screens/StatsScreen';
 import { VaultScreen } from './screens/VaultScreen';
 import { useAppState } from './state/useAppState';
 import { ScreenId } from './types';
+import { forgeReward } from './utils/forge';
 import { sfx } from './utils/sound';
 
 export function App() {
   const {
     state,
     decay,
+    reviewDays,
     rewardDrop,
     setRewardDrop,
+    projectComplete,
+    setProjectComplete,
+    badgeCongrats,
+    dismissBadgeCongrats,
     decayRecap,
     setDecayRecap,
     levelUpTo,
@@ -37,36 +46,41 @@ export function App() {
     reopenQuest,
     claimQuestReward,
     bankFocusSession,
-    claimReward,
-    claimEarnedReward,
     markSatisfiedDay,
     unmarkSatisfiedDay,
     markBusyDay,
     unmarkBusyDay,
+    answerDayReviews,
     addMoney,
     recordSpend,
     deleteSpend,
-    deleteBigReward,
     addProject,
     deleteProject,
-    completeProject,
     updateForgeRule,
     addForgeRule,
-    updateRules,
     updateMonthlyTarget,
-    updateNextMonthGoal,
     setCategoryMonthlyTarget,
-    resetDemoData,
+    addCategory,
+    deleteCategory,
+    updateAvatar,
   } = useAppState();
 
   const [activeScreen, setActiveScreen] = useState<ScreenId>('hub');
   const [focusSeed, setFocusSeed] = useState<{ questId?: string; quickTwoMin?: boolean; seq: number }>({
     seq: 0,
   });
+  const [forgeFocusTargets, setForgeFocusTargets] = useState(false);
 
   const handleNavigate = (screen: ScreenId) => {
     sfx.click(state.rules.soundEnabled);
+    setForgeFocusTargets(false);
     setActiveScreen(screen);
+  };
+
+  const handleEditCategoryTargets = () => {
+    sfx.click(state.rules.soundEnabled);
+    setForgeFocusTargets(true);
+    setActiveScreen('forge');
   };
 
   const handleStartFocus = (questId?: string, quickTwoMin = false) => {
@@ -94,8 +108,14 @@ export function App() {
         ))}
       </div>
 
-      <main className="app-main">
-        <PlayerHeader player={state.player} onToggleStreakRisk={toggleStreakRisk} />
+      <main className={`app-main ${activeScreen === 'log' ? 'app-main-log' : ''}`}>
+        {activeScreen !== 'focus' && activeScreen !== 'forge' && activeScreen !== 'log' && (
+          <PlayerHeader
+            player={state.player}
+            onToggleStreakRisk={toggleStreakRisk}
+            onAvatarChange={updateAvatar}
+          />
+        )}
 
         <InactiveBanner decay={decay} />
 
@@ -128,7 +148,6 @@ export function App() {
             onStartTiny={(id) => handleStartFocus(id, true)}
             onAddProject={addProject}
             onDeleteProject={deleteProject}
-            onCompleteProject={completeProject}
           />
         )}
 
@@ -143,19 +162,15 @@ export function App() {
         )}
 
         {activeScreen === 'stats' && (
-          <StatsScreen state={state} onUpdateNextMonthGoal={updateNextMonthGoal} />
+          <StatsScreen state={state} onEditCategoryTargets={handleEditCategoryTargets} />
         )}
 
         {activeScreen === 'vault' && (
           <VaultScreen
             state={state}
             onClaimQuestReward={claimQuestReward}
-            onClaimEarnedReward={claimEarnedReward}
-            onClaimReward={claimReward}
             onAddMoney={addMoney}
             onRecordSpend={recordSpend}
-            onDeleteSpend={deleteSpend}
-            onDeleteBigReward={deleteBigReward}
           />
         )}
 
@@ -164,27 +179,39 @@ export function App() {
             state={state}
             onUpdateForgeRule={updateForgeRule}
             onAddForgeRule={addForgeRule}
-            onUpdateRules={updateRules}
             onUpdateMonthlyTarget={updateMonthlyTarget}
             onSetCategoryTarget={setCategoryMonthlyTarget}
-            onResetDemo={resetDemoData}
+            onAddCategory={addCategory}
+            onDeleteCategory={deleteCategory}
+            focusCategoryTargets={forgeFocusTargets}
           />
         )}
 
-        {activeScreen === 'log' && <LogScreen state={state} />}
+        {activeScreen === 'log' && <LogScreen state={state} onDeleteSpend={deleteSpend} />}
       </main>
 
       <RewardDropModal
         payload={rewardDrop}
         onClose={() => setRewardDrop(null)}
-        onClaimNow={(rewardId) => {
-          if (rewardId) claimReward(rewardId);
-          else sfx.claim(state.rules.soundEnabled);
-        }}
+        onClaimNow={() => sfx.claim(state.rules.soundEnabled)}
+      />
+      <ProjectCompleteModal
+        payload={projectComplete}
+        onClose={() => setProjectComplete(null)}
       />
 
+      <DayReviewModal dates={reviewDays} onSubmit={answerDayReviews} />
       <LevelDownModal payload={decayRecap} onClose={() => setDecayRecap(null)} />
       <LevelUpOverlay level={levelUpTo} onDismiss={() => setLevelUpTo(null)} />
+      <BadgeCongratsModal
+        badge={badgeCongrats[0] ?? null}
+        rewardText={
+          badgeCongrats[0]
+            ? forgeReward(state.forgeRules, `badge:${badgeCongrats[0].id}`, 'Badge reward')
+            : ''
+        }
+        onClose={dismissBadgeCongrats}
+      />
     </>
   );
 }

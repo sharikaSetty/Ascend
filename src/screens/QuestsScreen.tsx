@@ -24,7 +24,6 @@ interface QuestsScreenProps {
   onStartTiny: (questId: string) => void;
   onAddProject: (p: Omit<Project, 'id' | 'createdAt'>) => void;
   onDeleteProject: (id: string) => void;
-  onCompleteProject: (id: string) => void;
 }
 
 const PRIORITY_RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
@@ -41,7 +40,6 @@ export function QuestsScreen({
   onStartTiny,
   onAddProject,
   onDeleteProject,
-  onCompleteProject,
 }: QuestsScreenProps) {
   const [view, setView] = useState<'quests' | 'projects'>('quests');
 
@@ -66,14 +64,29 @@ export function QuestsScreen({
   const [projectRewardCoins, setProjectRewardCoins] = useState(100);
   const [projectCatFilter, setProjectCatFilter] = useState<'all' | CategoryKey>('all');
 
-  const visibleProjects = state.projects.filter((p) =>
-    projectCatFilter === 'all' ? true : p.category === projectCatFilter
-  );
+  const categoryKeys = Object.keys(state.categories);
+  const activeCategoryFilter =
+    categoryFilter === 'all' || state.categories[categoryFilter] ? categoryFilter : 'all';
+  const activeProjectCatFilter =
+    projectCatFilter === 'all' || state.categories[projectCatFilter] ? projectCatFilter : 'all';
+  const activeProjectCategory = state.categories[projectCategory]
+    ? projectCategory
+    : categoryKeys[0] ?? '';
+
+  const projectIsCompleted = (p: (typeof state.projects)[number]) => {
+    const qs = state.quests.filter((q) => q.projectId === p.id);
+    return !!p.completed || (qs.length > 0 && qs.every((q) => q.claimed));
+  };
+  const visibleProjects = state.projects
+    .filter((p) => !projectIsCompleted(p))
+    .filter((p) =>
+      activeProjectCatFilter === 'all' ? true : p.category === activeProjectCatFilter
+    );
 
   const filtered = state.quests
     .filter((q) => !q.claimed)
     .filter((q) => (activeType === 'all' ? true : q.type === activeType))
-    .filter((q) => (categoryFilter === 'all' ? true : q.category === categoryFilter))
+    .filter((q) => (activeCategoryFilter === 'all' ? true : q.category === activeCategoryFilter))
     .filter((q) => (difficultyFilter === 'all' ? true : q.difficulty === difficultyFilter))
     .filter((q) =>
       projectFilter === 'all'
@@ -119,7 +132,7 @@ export function QuestsScreen({
       description:
         projectDesc.trim() || 'No description yet. Add the proof this project must produce.',
       deadline: projectDeadline.trim() || 'No deadline',
-      category: projectCategory,
+      category: activeProjectCategory,
       bigReward:
         projectRewardTitle.trim()
           ? {
@@ -164,7 +177,12 @@ export function QuestsScreen({
             >
               <FolderPlus size={16} aria-hidden="true" />
               Projects
-              <span className="tab-count">{state.projects.length}</span>
+              <span className="tab-count">
+                {state.projects.filter((p) => {
+                  const qs = state.quests.filter((q) => q.projectId === p.id);
+                  return !(p.completed || (qs.length > 0 && qs.every((q) => q.claimed)));
+                }).length}
+              </span>
             </button>
           </div>
 
@@ -222,16 +240,21 @@ export function QuestsScreen({
               >
                 <option value="all">All Projects</option>
                 <option value="none">No Project</option>
-                {state.projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                  </option>
-                ))}
+                {state.projects
+                  .filter((p) => {
+                    const qs = state.quests.filter((q) => q.projectId === p.id);
+                    return !(p.completed || (qs.length > 0 && qs.every((q) => q.claimed)));
+                  })
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                    </option>
+                  ))}
               </select>
 
               <select
                 aria-label="Filter by category"
-                value={categoryFilter}
+                value={activeCategoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value as 'all' | CategoryKey)}
               >
                 <option value="all">All Categories</option>
@@ -274,7 +297,7 @@ export function QuestsScreen({
             </span>
             <select
               aria-label="Filter projects by category"
-              value={projectCatFilter}
+              value={activeProjectCatFilter}
               onChange={(e) => setProjectCatFilter(e.target.value as 'all' | CategoryKey)}
             >
               <option value="all">All Categories</option>
@@ -308,7 +331,8 @@ export function QuestsScreen({
               <QuestCard
                 key={q.id}
                 quest={q}
-                categoryLabel={state.categories[q.category].label}
+                categoryLabel={state.categories[q.category]?.label}
+                categoryColor={state.categories[q.category]?.color}
                 projectTitle={state.projects.find((p) => p.id === q.projectId)?.title}
                 onComplete={onCompleteQuest}
                 onReopen={onReopenQuest}
@@ -376,7 +400,7 @@ export function QuestsScreen({
                 <label>
                   <span>Category</span>
                   <select
-                    value={projectCategory}
+                    value={activeProjectCategory}
                     onChange={(e) => setProjectCategory(e.target.value as CategoryKey)}
                   >
                     {Object.values(state.categories).map((c) => (
@@ -428,6 +452,7 @@ export function QuestsScreen({
               <ProjectCard
                 key={p.id}
                 project={p}
+                categoryColor={state.categories[p.category]?.color}
                 quests={state.quests.filter((q) => q.projectId === p.id)}
                 active={projectFilter === p.id}
                 onSelect={() => {
@@ -439,7 +464,6 @@ export function QuestsScreen({
                   if (projectFilter === p.id) setProjectFilter('all');
                   onDeleteProject(p.id);
                 }}
-                onComplete={() => onCompleteProject(p.id)}
               />
             ))}
             {visibleProjects.length === 0 && (
@@ -456,6 +480,7 @@ export function QuestsScreen({
         editingQuest={editingQuest}
         projects={state.projects}
         forgeRules={state.forgeRules}
+        categories={state.categories}
         presetProjectId={presetProjectId}
         onClose={() => {
           setDialogOpen(false);

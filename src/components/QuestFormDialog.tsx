@@ -1,29 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
-import { CategoryKey, Difficulty, ForgeRule, Priority, Project, Quest, QuestType, Subtask } from '../types';
+import { CategoryKey, CategoryStat, Difficulty, ForgeRule, Priority, Project, Quest, QuestType, Subtask } from '../types';
+import { forgeReward } from '../utils/forge';
 
 interface QuestFormDialogProps {
   open: boolean;
   editingQuest: Quest | null;
   projects: Project[];
   forgeRules?: ForgeRule[];
+  categories: Record<string, CategoryStat>;
   presetProjectId?: string;
   onClose: () => void;
   onSave: (data: Omit<Quest, 'id' | 'createdAt' | 'status'>, existingId?: string) => void;
 }
 
-const CATEGORIES: { key: CategoryKey; label: string }[] = [
-  { key: 'creativity', label: 'Creativity' },
-  { key: 'fitness', label: 'Fitness' },
-  { key: 'cognitive', label: 'Cognitive' },
-  { key: 'communication', label: 'Communication' },
-  { key: 'earnings', label: 'Earnings' },
-];
-
 function forgeDefaultReward(difficulty: Difficulty, forgeRules?: ForgeRule[]): string {
-  const word = difficulty === 'S' ? 'small' : difficulty === 'M' ? 'medium' : 'epic';
-  const rule = (forgeRules ?? []).find((r) => r.triggerLabel.toLowerCase().includes(word));
-  return rule?.rewardTitle ?? (forgeRules && forgeRules.length ? forgeRules[0].rewardTitle : 'Short break');
+  return forgeReward(forgeRules ?? [], `quest:${difficulty}`, 'Short break');
 }
 
 export function QuestFormDialog({
@@ -31,6 +23,7 @@ export function QuestFormDialog({
   editingQuest,
   projects,
   forgeRules,
+  categories,
   presetProjectId,
   onClose,
   onSave,
@@ -56,7 +49,9 @@ export function QuestFormDialog({
       setType(editingQuest.type);
       setDifficulty(editingQuest.difficulty);
       setPriority(editingQuest.priority);
-      setCategory(editingQuest.category);
+      setCategory(
+        categories[editingQuest.category] ? editingQuest.category : Object.keys(categories)[0] ?? ''
+      );
       setMotivation(editingQuest.motivation);
       setRewardText(editingQuest.rewardText);
       setCoinsReward(editingQuest.coinsReward ? String(editingQuest.coinsReward) : '');
@@ -72,7 +67,7 @@ export function QuestFormDialog({
       setType('daily');
       setDifficulty('M');
       setPriority('medium');
-      setCategory('cognitive');
+      setCategory(Object.keys(categories)[0] ?? '');
       setMotivation('');
       setRewardText('');
       setCoinsReward('');
@@ -81,7 +76,7 @@ export function QuestFormDialog({
       setSubtasks([]);
     }
     setNewSubtask('');
-  }, [editingQuest, open, presetProjectId]);
+  }, [editingQuest, open, presetProjectId, categories]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -178,7 +173,7 @@ export function QuestFormDialog({
             <label style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>Category</span>
               <select value={category} onChange={(e) => setCategory(e.target.value as CategoryKey)}>
-                {CATEGORIES.map((c) => (
+                {Object.values(categories).map((c) => (
                   <option key={c.key} value={c.key}>
                     {c.label}
                   </option>

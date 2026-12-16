@@ -38,8 +38,6 @@ export function Navbar({
   soundEnabled,
   onToggleSound,
 }: NavbarProps) {
-  const xpPct = Math.min(100, Math.round((player.xp / player.xpToNext) * 100));
-
   return (
     <>
       <header className="site-header">
@@ -72,32 +70,6 @@ export function Navbar({
           </nav>
 
           <div className="header-actions">
-            <div
-              className="mini-level-pill"
-              title={
-                player.lastDecay
-                  ? `Level down took ${player.lastDecay.xpLost} XP and ${player.lastDecay.coinsLost} coins`
-                  : `Level ${player.level}: ${player.xp} / ${player.xpToNext} XP`
-              }
-              style={player.lastDecay ? { borderColor: 'var(--danger)' } : undefined}
-            >
-              <span
-                className="mono"
-                style={{
-                  color: player.lastDecay ? 'var(--danger)' : 'var(--primary-glow)',
-                  fontWeight: 700,
-                }}
-              >
-                Lv {player.level}
-              </span>
-              <div className="mini-level-bar" aria-hidden="true">
-                <div className="mini-level-fill" style={{ inlineSize: `${xpPct}%` }} />
-              </div>
-              <span className="mono muted" style={{ fontSize: '0.72rem' }}>
-                {xpPct}%
-              </span>
-            </div>
-
             <button
               type="button"
               className="btn-ghost"

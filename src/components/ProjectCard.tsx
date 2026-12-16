@@ -1,22 +1,22 @@
 import { CalendarClock, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { Project, Quest } from '../types';
-import { CATEGORY_META } from '../utils/quest';
+import { getCategoryMeta } from '../utils/quest';
 import { Sparkline } from './Sparkline';
 
 interface ProjectCardProps {
   project: Project;
+  categoryColor?: string;
   quests: Quest[];
   active: boolean;
   onSelect: () => void;
   onAddQuest: () => void;
   onDelete: () => void;
-  onComplete: () => void;
 }
 
-export function ProjectCard({ project, quests, active, onSelect, onAddQuest, onDelete, onComplete }: ProjectCardProps) {
-  const meta = CATEGORY_META[project.category];
+export function ProjectCard({ project, categoryColor, quests, active, onSelect, onAddQuest, onDelete }: ProjectCardProps) {
+  const meta = getCategoryMeta(project.category, categoryColor);
   const total = quests.length;
-  const done = quests.filter((q) => q.status === 'completed').length;
+  const done = quests.filter((q) => q.claimed).length;
   const pct = total === 0 ? 0 : Math.round((done / total) * 100);
 
   return (
@@ -54,8 +54,8 @@ export function ProjectCard({ project, quests, active, onSelect, onAddQuest, onD
 
       {project.bigReward && (
         <p className="muted" style={{ fontSize: '0.78rem', marginBlockStart: '6px' }}>
-          Big reward: {project.bigReward.title} (+{project.bigReward.coins} coins)
-          {project.bigRewardGranted ? ' · granted' : ''}
+          Big reward:           {project.bigReward.title} (+{project.bigReward.coins} coins)
+          {project.completed ? ' · completed · auto-claimed' : ''}
         </p>
       )}
 
@@ -65,7 +65,7 @@ export function ProjectCard({ project, quests, active, onSelect, onAddQuest, onD
 
       <div className="tile-progress-head">
         <span>
-          {done}/{total} quests cleared
+          {done}/{total} quests claimed
         </span>
         <span className="mono">{pct}%</span>
       </div>
@@ -82,10 +82,8 @@ export function ProjectCard({ project, quests, active, onSelect, onAddQuest, onD
           <Plus size={13} aria-hidden="true" />
           Quest
         </button>
-        {project.bigReward && !project.bigRewardGranted && (
-          <button type="button" className="tile-action" onClick={onComplete}>
-            Complete project
-          </button>
+        {project.completed && (
+          <span className="pill pill-gold" style={{ fontSize: '0.66rem' }}>Complete</span>
         )}
       </div>
     </article>

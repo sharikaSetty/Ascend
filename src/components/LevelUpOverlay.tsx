@@ -1,5 +1,4 @@
 import { Shield, Sparkles } from 'lucide-react';
-import { getRankTitle } from '../data/initialState';
 
 interface LevelUpOverlayProps {
   level: number | null;
@@ -31,7 +30,6 @@ export function LevelUpOverlay({ level, onDismiss }: LevelUpOverlayProps) {
           <Shield size={40} aria-hidden="true" />
         </div>
         <h2 style={{ fontSize: '2rem', color: 'var(--accent)' }}>LEVEL {level} REACHED</h2>
-        <p style={{ fontWeight: 700, fontSize: '1.05rem' }}>{getRankTitle(level)}</p>
         <p className="muted" style={{ fontSize: '0.86rem' }}>
           Your discipline stats have risen. Keep stacking proof quietly.
         </p>

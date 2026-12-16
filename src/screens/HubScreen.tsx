@@ -1,16 +1,13 @@
 import { useState } from 'react';
 import {
-  BookOpen,
   CalendarCheck,
+  Check,
   Compass,
   Flame,
-  Info,
   Sparkles,
   Timer,
-  Target,
   Zap,
 } from 'lucide-react';
-import { ActivityTimeline } from '../components/ActivityTimeline';
 import { QuestCard } from '../components/QuestCard';
 import { StatRadar } from '../components/StatRadar';
 import { AppState, ScreenId } from '../types';
@@ -25,9 +22,9 @@ interface HubScreenProps {
   onClaimQuestReward: (id: string) => void;
   onToggleSubtask: (questId: string, subtaskId: string) => void;
   onStartFocus: (questId?: string, quickTwoMin?: boolean) => void;
-  onMarkSatisfiedDay: (note: string) => void;
+  onMarkSatisfiedDay: () => void;
   onUnmarkSatisfiedDay: () => void;
-  onMarkBusyDay: () => void;
+  onMarkBusyDay: (reason: string) => void;
   onUnmarkBusyDay: () => void;
 }
 
@@ -44,7 +41,8 @@ export function HubScreen({
   onMarkBusyDay,
   onUnmarkBusyDay,
 }: HubScreenProps) {
-  const [boostNote, setBoostNote] = useState('');
+  const [busyFormOpen, setBusyFormOpen] = useState(false);
+  const [busyReason, setBusyReason] = useState('');
 
   const priorityWeight = { high: 0, medium: 1, low: 2 };
   // Finished quests stay here, in place, until their reward is claimed.
@@ -54,38 +52,52 @@ export function HubScreen({
   );
   const nextQuest = sortedActive.find((q) => q.status !== 'completed');
 
-  const goalPct = Math.min(
-    100,
-    Math.round((state.player.overallGoal.currentXp / state.player.overallGoal.targetXp) * 100)
-  );
+  // A claimed quest leaves the active set, so it no longer counts in total
+  // or in completed tasks.
+  const totalTasks = state.quests
+    .filter((q) => !q.claimed)
+    .reduce((n, q) => n + (q.subtasks.length > 0 ? q.subtasks.length : 1), 0);
+  const doneTasks = state.quests
+    .filter((q) => !q.claimed)
+    .reduce(
+      (n, q) =>
+        q.subtasks.length > 0
+          ? n + q.subtasks.filter((s) => s.completed).length
+          : n + (q.status === 'completed' ? 1 : 0),
+      0
+    );
+  const taskPct =
+    totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : doneTasks > 0 ? 100 : 0;
+  const circleR = 52;
+  const circleC = 2 * Math.PI * circleR;
 
   const satisfiedToday = state.player.lastSatisfiedDate === todayKey();
   const streak = state.player.satisfiedStreak;
   const busyToday = state.busyDays.includes(todayIso());
-
-  const handleBoost = (e: React.FormEvent) => {
-    e.preventDefault();
-    onMarkSatisfiedDay(boostNote);
-    setBoostNote('');
-  };
+  const busyReasonToday = state.busyReasons?.[todayIso()] ?? '';
+  // Today's slot stays put after the mark; it does not jump to the next day.
+  const todaySlot = satisfiedToday
+    ? streak === 0
+      ? CHEAT_STREAK_GOAL - 1
+      : Math.min(CHEAT_STREAK_GOAL - 1, streak - 1)
+    : Math.min(streak, CHEAT_STREAK_GOAL - 1);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-      {/* Launch row: focus CTA + cheat day tracker */}
-      <div className="grid-2">
-        <div className="card card-violet circuit-bg focus-launch">
+      {/* Focus, cheat day and task completion on one line */}
+      <div className="hub-top-row">
+        <div className="card card-violet circuit-bg focus-launch hub-focus-card">
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             <span className="pill pill-violet" style={{ alignSelf: 'flex-start' }}>
               <Zap size={11} aria-hidden="true" />
               ONE-TAP ARENA
             </span>
-            <h2 style={{ fontSize: '1.28rem' }}>Protect Your Focus. Stack Proof.</h2>
+            <h2 style={{ fontSize: '1.18rem' }}>Protect Your Focus. Stack Proof.</h2>
             <p className="muted" style={{ fontSize: '0.8rem' }}>
               Every finished quest and deep-work block fuels your life stats and unlocks Vault
               rewards.
             </p>
           </div>
-
           <div className="focus-launch-next">
             {nextQuest ? (
               <span className="mono">
@@ -95,21 +107,15 @@ export function HubScreen({
               <span className="mono">NO ACTIVE QUEST · FREE FOCUS IS OPEN</span>
             )}
           </div>
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
-            <button
-              type="button"
-              className="btn-primary"
-              style={{ padding: '8px 16px', fontSize: '0.85rem' }}
-              onClick={() => onStartFocus(nextQuest?.id, false)}
-            >
-              <Timer size={15} aria-hidden="true" />
-              START FOCUS SESSION
-            </button>
-            <button type="button" className="btn-ghost" onClick={() => onNavigate('quests')}>
-              Quest board
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn-primary"
+            style={{ padding: '8px 16px', fontSize: '0.85rem' }}
+            onClick={() => onStartFocus(nextQuest?.id, false)}
+          >
+            <Timer size={15} aria-hidden="true" />
+            START FOCUS SESSION
+          </button>
         </div>
 
         {/* Cheat day tracker (replaces the old smart suggestion) */}
@@ -133,15 +139,15 @@ export function HubScreen({
           <div className="cheat-days" role="list" aria-label="Satisfied day streak">
             {Array.from({ length: CHEAT_STREAK_GOAL }).map((_, i) => {
               const filled = i < streak;
-              const next = i === streak;
+              const isToday = i === todaySlot;
               return (
                 <div
                   key={i}
                   role="listitem"
-                  className={`cheat-day ${filled ? 'is-filled' : ''} ${next ? 'is-next' : ''}`}
+                  className={`cheat-day ${filled ? 'is-filled' : ''} ${isToday ? 'is-today' : ''}`}
                 >
                   <span className="mono">{i + 1}</span>
-                  <small>{filled ? 'DONE' : next ? 'TODAY' : 'LOCKED'}</small>
+                  <small>{isToday ? 'TODAY' : filled ? 'DONE' : 'LOCKED'}</small>
                 </div>
               );
             })}
@@ -159,162 +165,197 @@ export function HubScreen({
             </span>
           </div>
 
-          {busyToday ? (
-            <div className="cheat-done">
-              <span className="pill pill-gold">
-                <CalendarCheck size={12} aria-hidden="true" />
-                TODAY IS A BUSY DAY · VALID, NO XP
-              </span>
-              <button type="button" className="tile-action" onClick={() => onUnmarkBusyDay()}>
-                Remove busy day
-              </button>
-            </div>
-          ) : satisfiedToday ? (
-            <div className="cheat-done">
-              <span className="pill pill-gold">
-                <CalendarCheck size={12} aria-hidden="true" />
-                TODAY MARKED SATISFIED
-              </span>
-              <button type="button" className="tile-action" onClick={() => onUnmarkSatisfiedDay()}>
-                Remove today’s day
-              </button>
-            </div>
-          ) : (
-            <form onSubmit={handleBoost} className="cheat-form">
-              <div className="cheat-form-row">
+          <div className="cheat-action-slot">
+            {busyToday ? (
+              <div className="cheat-done">
+                <span
+                  className="pill pill-gold"
+                  title={busyReasonToday ? `Reason: ${busyReasonToday}` : undefined}
+                >
+                  <CalendarCheck size={12} aria-hidden="true" />
+                  TODAY IS A BUSY DAY · VALID, NO XP
+                </span>
+                <button type="button" className="tile-action" onClick={() => onUnmarkBusyDay()}>
+                  Remove busy day
+                </button>
+              </div>
+            ) : satisfiedToday ? (
+              <div className="cheat-done">
+                <span className="pill pill-gold">
+                  <CalendarCheck size={12} aria-hidden="true" />
+                  TODAY MARKED SATISFIED
+                </span>
+                <button type="button" className="tile-action" onClick={() => onUnmarkSatisfiedDay()}>
+                  Remove today’s day
+                </button>
+              </div>
+            ) : busyFormOpen ? (
+              <form
+                className="cheat-busy-row"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!busyReason.trim()) return;
+                  onMarkBusyDay(busyReason.trim());
+                  setBusyReason('');
+                  setBusyFormOpen(false);
+                }}
+              >
                 <input
                   type="text"
-                  placeholder="One-line win (optional)"
-                  aria-label="Reflection note"
-                  value={boostNote}
-                  onChange={(e) => setBoostNote(e.target.value)}
+                  required
+                  placeholder="Why is today busy?"
+                  aria-label="Busy day reason"
+                  value={busyReason}
+                  onChange={(e) => setBusyReason(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      setBusyFormOpen(false);
+                      setBusyReason('');
+                    }
+                  }}
+                  autoFocus
                 />
+                <button
+                  type="submit"
+                  className="btn-claim cheat-busy-tick"
+                  aria-label="Mark busy day"
+                  title="Mark busy day"
+                  disabled={!busyReason.trim()}
+                >
+                  <Check size={16} aria-hidden="true" />
+                </button>
+              </form>
+            ) : (
+              <div className="cheat-choice-row">
+                <button type="button" className="btn-secondary" onClick={() => onMarkSatisfiedDay()}>
+                  <Sparkles size={15} aria-hidden="true" />
+                  Satisfied with today
+                </button>
+                <button type="button" className="btn-claim" onClick={() => setBusyFormOpen(true)}>
+                  Busy day
+                </button>
               </div>
-              <button type="submit" className="btn-secondary">
-                <Sparkles size={15} aria-hidden="true" />
-                Satisfied with today · +15 XP
-              </button>
-            </form>
-          )}
-
-          {!busyToday && (
-            <div className="cheat-busy">
-              <div className="cheat-busy-head">
-                <span className="mono">BUSY DAY</span>
-                <span className="muted">valid day · no XP · no level down</span>
-              </div>
-              <button
-                type="button"
-                className="btn-claim"
-                onClick={onMarkBusyDay}
-                disabled={satisfiedToday}
-              >
-                {satisfiedToday
-                  ? 'TODAY IS SATISFIED · BUSY IS BLOCKED'
-                  : 'Mark today busy · no XP, day stays valid'}
-              </button>
-              <p className="cheat-busy-hint mono">
-                ONE MARK PER DAY · REMOVE IT ANY TIME BEFORE MIDNIGHT
-              </p>
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* Overall goal tracker with an explainer */}
-      <section className="card" aria-label="Overall goal tracker">
-        <div className="section-head" style={{ marginBlockEnd: '10px' }}>
-          <h2 className="section-title">
-            <Target size={18} style={{ color: 'var(--primary-glow)' }} aria-hidden="true" />
-            Overall Goal Tracker
-          </h2>
-          <span className="pill pill-violet mono">
-            {state.player.overallGoal.currentMilestones}/{state.player.overallGoal.targetMilestones}{' '}
-            Milestones · {goalPct}%
-          </span>
-        </div>
-
-        <p className="goal-title">{state.player.overallGoal.title}</p>
-        <div
-          className="xp-track"
-          role="progressbar"
-          aria-valuenow={state.player.overallGoal.currentXp}
-          aria-valuemin={0}
-          aria-valuemax={state.player.overallGoal.targetXp}
-        >
-          <div className="xp-fill xp-fill-cyan" style={{ inlineSize: `${goalPct}%` }} />
-        </div>
-        <div className="goal-foot mono muted">
-          <span>All five life categories added together</span>
-          <span>
-            {state.player.overallGoal.currentXp.toLocaleString()} / {state.player.overallGoal.targetXp.toLocaleString()} XP
-          </span>
-        </div>
-
-        <details className="goal-explainer">
-          <summary>
-            <Info size={13} aria-hidden="true" />
-            What is the overall goal tracker?
-          </summary>
-          <p>
-            It is the single long-range goal you are working toward, for example “ship my portfolio”
-            or “reach top 1% discipline”. It does not track one quest.
-          </p>
-          <p>
-            <strong>XP bar:</strong> every XP you earn from quests, focus sessions and check-ins adds
-            to it. It is the sum of all five life categories, so small tasks in any category move the
-            same bar.
-          </p>
-          <p>
-            <strong>Milestones:</strong> the count of big steps that prove progress. Only Epic (E)
-            quests add a milestone. Use it as a proof wall, not as a score.
-          </p>
-          <p>
-            <strong>Your job:</strong> keep the bar moving every week. The target XP is the sum of all
-            quest reward XP and updates on its own.
-          </p>
-        </details>
-      </section>
-
-      <div className="grid-2">
-        <section className="card" aria-label="Active quests">
-          <div className="section-head">
-            <h2 className="section-title">
-              <Compass size={18} style={{ color: 'var(--secondary)' }} aria-hidden="true" />
-              Active Quests ({sortedActive.length})
-            </h2>
-            <button type="button" className="btn-ghost" onClick={() => onNavigate('quests')}>
-              Open quest board
-            </button>
-          </div>
-
-          <p className="hub-note mono">READ-ONLY FEED · ADD QUESTS IN THE QUEST BOARD</p>
-
-          <div className="quest-scroll-area">
-            {sortedActive.map((q) => (
-              <QuestCard
-                key={q.id}
-                quest={q}
-                categoryLabel={state.categories[q.category].label}
-                projectTitle={state.projects.find((p) => p.id === q.projectId)?.title}
-                onComplete={onCompleteQuest}
-                onReopen={onReopenQuest}
-                onClaim={onClaimQuestReward}
-                onToggleSubtask={onToggleSubtask}
-                onStartTiny={(id) => onStartFocus(id, true)}
-                compact
-              />
-            ))}
-            {sortedActive.length === 0 && (
-              <p className="muted" style={{ paddingBlock: '16px', textAlign: 'center' }}>
-                No active quests. The board is clear — rest, or plan the next strike.
-              </p>
             )}
           </div>
         </section>
 
+        {/* Task completion circle: done tasks over all tasks */}
+        <section className="task-circle-card task-card-plain" aria-label="Task completion">
+          <div
+            className="task-circle"
+            role="img"
+            aria-label={`${doneTasks} of ${totalTasks} tasks complete, ${taskPct}%`}
+          >
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <defs>
+                <linearGradient id="task-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" style={{ stopColor: 'var(--primary-glow)' }} />
+                  <stop offset="100%" style={{ stopColor: 'var(--secondary)' }} />
+                </linearGradient>
+              </defs>
+              <circle
+                cx="60"
+                cy="60"
+                r={circleR}
+                fill="none"
+                stroke="var(--border)"
+                strokeWidth="10"
+              />
+              {/* Wide soft glow behind the arc */}
+              <circle
+                cx="60"
+                cy="60"
+                r={circleR}
+                fill="none"
+                stroke="var(--primary-glow)"
+                strokeOpacity="0.5"
+                strokeWidth="18"
+                strokeLinecap="round"
+                strokeDasharray={`${(taskPct / 100) * circleC} ${circleC}`}
+                transform="rotate(-90 60 60)"
+                style={{ filter: 'blur(4px)' }}
+              />
+              {/* Progress bar */}
+              <circle
+                cx="60"
+                cy="60"
+                r={circleR}
+                fill="none"
+                stroke="url(#task-ring-grad)"
+                strokeWidth="10"
+                strokeLinecap="round"
+                strokeDasharray={`${(taskPct / 100) * circleC} ${circleC}`}
+                transform="rotate(-90 60 60)"
+                style={{ filter: 'drop-shadow(0 0 6px var(--primary-glow))' }}
+              />
+              {/* Glow inside the bar */}
+              <circle
+                cx="60"
+                cy="60"
+                r={circleR}
+                fill="none"
+                stroke="var(--secondary)"
+                strokeOpacity="0.85"
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeDasharray={`${(taskPct / 100) * circleC} ${circleC}`}
+                transform="rotate(-90 60 60)"
+                style={{ filter: 'blur(1px) drop-shadow(0 0 5px var(--secondary))' }}
+              />
+            </svg>
+            <div className="task-circle-center">
+              <strong className="mono">
+                {doneTasks}/{totalTasks}
+              </strong>
+              <span className="mono task-circle-pct">{taskPct}%</span>
+              <small>TASKS DONE</small>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div className="grid-2 hub-main-grid">
+        <div className="hub-active-col">
+          <section className="card" aria-label="Active quests">
+            <div className="section-head">
+              <h2 className="section-title">
+                <Compass size={18} style={{ color: 'var(--secondary)' }} aria-hidden="true" />
+                Active Quests ({sortedActive.length})
+              </h2>
+              <button type="button" className="btn-ghost" onClick={() => onNavigate('quests')}>
+                Open quest board
+              </button>
+            </div>
+
+            <p className="hub-note mono">READ-ONLY FEED · ADD QUESTS IN THE QUEST BOARD</p>
+
+            <div className="quest-scroll-area">
+              {sortedActive.map((q) => (
+                <QuestCard
+                  key={q.id}
+                  quest={q}
+                  categoryLabel={state.categories[q.category]?.label}
+                  categoryColor={state.categories[q.category]?.color}
+                  projectTitle={state.projects.find((p) => p.id === q.projectId)?.title}
+                  onComplete={onCompleteQuest}
+                  onReopen={onReopenQuest}
+                  onClaim={onClaimQuestReward}
+                  onToggleSubtask={onToggleSubtask}
+                  onStartTiny={(id) => onStartFocus(id, true)}
+                  compact
+                />
+              ))}
+              {sortedActive.length === 0 && (
+                <p className="muted" style={{ paddingBlock: '16px', textAlign: 'center' }}>
+                  No active quests. The board is clear — rest, or plan the next strike.
+                </p>
+              )}
+            </div>
+          </section>
+        </div>
+
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-          <section className="card" aria-label="Life stats radar">
+          <section className="card hub-radar-card" aria-label="Life stats radar">
             <div className="section-head">
               <h2 className="section-title">Life Category Radar</h2>
               <button type="button" className="btn-ghost" onClick={() => onNavigate('stats')}>
@@ -322,17 +363,6 @@ export function HubScreen({
               </button>
             </div>
             <StatRadar categories={state.categories} />
-          </section>
-
-          <section className="card" aria-label="Recent activity">
-            <div className="section-head">
-              <h2 className="section-title">Recent Activity</h2>
-              <button type="button" className="btn-ghost" onClick={() => onNavigate('log')}>
-                <BookOpen size={15} aria-hidden="true" />
-                XP Log
-              </button>
-            </div>
-            <ActivityTimeline activities={state.activities} limit={4} />
           </section>
         </div>
       </div>

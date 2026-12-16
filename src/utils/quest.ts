@@ -1,4 +1,4 @@
-import { CategoryKey, Quest } from '../types';
+import { Quest } from '../types';
 
 export const CHEAT_STREAK_GOAL = 5;
 
@@ -16,7 +16,7 @@ interface CategoryMeta {
  * One neon tint per life category. The tones follow the HUD reference:
  * azure blue, teal, violet, amber and two close support hues (crimson, cyan).
  */
-export const CATEGORY_META: Record<CategoryKey, CategoryMeta> = {
+export const CATEGORY_META: Record<string, CategoryMeta> = {
   cognitive: {
     label: 'Cognitive',
     tint: 'var(--hud-blue)',
@@ -48,6 +48,67 @@ export const CATEGORY_META: Record<CategoryKey, CategoryMeta> = {
     spark: 'M1 16 L9 10 L17 14 L25 8 L33 13 L41 6 L49 11 L57 7 L63 4',
   },
 };
+
+export interface CategoryColor {
+  id: string;
+  /** Bright end of the tile gradient and the pie slice colour. */
+  tint: string;
+  /** Deep end of the tile gradient. */
+  deep: string;
+}
+
+/** Colour pool. A new category takes the first colour no other category uses. */
+export const CATEGORY_COLORS: CategoryColor[] = [
+  { id: 'blue', tint: 'var(--hud-blue)', deep: 'var(--hud-blue-deep)' },
+  { id: 'violet', tint: 'var(--hud-violet)', deep: 'var(--hud-violet-deep)' },
+  { id: 'amber', tint: 'var(--hud-amber)', deep: 'var(--hud-amber-deep)' },
+  { id: 'rose', tint: 'var(--hud-rose)', deep: 'var(--hud-rose-deep)' },
+  { id: 'ice', tint: 'var(--hud-ice)', deep: 'var(--hud-ice-deep)' },
+  { id: 'teal', tint: 'var(--hud-teal)', deep: 'var(--hud-teal-deep)' },
+  { id: 'lime', tint: '#84cc16', deep: '#365314' },
+  { id: 'orange', tint: '#fb923c', deep: '#7c2d12' },
+  { id: 'pink', tint: '#f472b6', deep: '#831843' },
+  { id: 'indigo', tint: '#818cf8', deep: '#312e81' },
+];
+
+/** Default colour id for the starter categories. */
+const KEY_COLOR: Record<string, string> = {
+  cognitive: 'blue',
+  creativity: 'violet',
+  earnings: 'amber',
+  fitness: 'rose',
+  communication: 'ice',
+};
+
+export function defaultCategoryColorId(key: string): string | undefined {
+  return KEY_COLOR[key];
+}
+
+export function getCategoryColor(colorId: string | undefined): CategoryColor {
+  return CATEGORY_COLORS.find((color) => color.id === colorId) ?? CATEGORY_COLORS[0];
+}
+
+/** First colour not in use. If all are used, cycle through the pool. */
+export function pickCategoryColorId(usedIds: Array<string | undefined>): string {
+  const used = new Set(usedIds.filter(Boolean) as string[]);
+  const free = CATEGORY_COLORS.find((color) => !used.has(color.id));
+  return free ? free.id : CATEGORY_COLORS[used.size % CATEGORY_COLORS.length].id;
+}
+
+/** Fallback look for a category the player added. */
+const DEFAULT_CATEGORY_META: CategoryMeta = {
+  label: 'Category',
+  tint: 'var(--hud-blue)',
+  deep: 'var(--hud-blue-deep)',
+  spark: 'M1 16 L9 9 L15 13 L23 5 L31 11 L39 7 L47 12 L55 4 L63 8',
+};
+
+export function getCategoryMeta(key: string, colorId?: string): CategoryMeta {
+  const base = CATEGORY_META[key];
+  const color = getCategoryColor(colorId ?? defaultCategoryColorId(key));
+  if (!base) return { ...DEFAULT_CATEGORY_META, tint: color.tint, deep: color.deep };
+  return { ...base, tint: color.tint, deep: color.deep };
+}
 
 /** Completion of a quest: 100 when finished, else the ratio of done subtasks. */
 export function questProgress(quest: Quest): number {

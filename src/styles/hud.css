@@ -198,10 +198,10 @@ body::after {
   box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
-.cheat-day.is-next {
-  border-color: var(--secondary-border);
-  border-style: dashed;
+.cheat-day.is-today {
+  border-color: var(--secondary);
   color: var(--secondary);
+  box-shadow: inset 0 0 0 1px var(--secondary), 0 0 10px var(--secondary-shadow);
 }
 
 .cheat-meter {
@@ -241,6 +241,51 @@ body::after {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.cheat-action-slot {
+  min-block-size: 38px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.cheat-choice-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cheat-choice-row > button {
+  inline-size: 100%;
+  min-block-size: 38px;
+  justify-content: center;
+}
+
+.cheat-busy-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 38px;
+}
+
+.cheat-busy-row input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  block-size: 38px;
+}
+
+.cheat-busy-tick {
+  flex: 0 0 auto;
+  inline-size: 38px;
+  block-size: 38px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.cheat-done {
+  min-block-size: 38px;
 }
 
 .cheat-done {
@@ -313,55 +358,61 @@ body::after {
   margin-block-end: var(--space-2);
 }
 
-.goal-title {
-  font-weight: 600;
-  font-size: 0.95rem;
-  margin-block-end: var(--space-2);
-}
-
-.goal-foot {
+/* Task completion circle (Hub) */
+.task-circle-card {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 0.74rem;
-  margin-block-start: 6px;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: nowrap;
+  inline-size: 100%;
+  max-inline-size: 100%;
 }
 
-.goal-explainer {
-  margin-block-start: var(--space-3);
-  padding-block-start: var(--space-3);
-  border-block-start: 1px dashed var(--border);
-  font-size: 0.86rem;
-  line-height: 1.5;
+.task-circle {
+  position: relative;
+  flex: 0 0 auto;
+  inline-size: 132px;
+  block-size: 132px;
+}
+
+.task-circle svg {
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+}
+
+.task-circle-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.task-circle-center strong {
+  font-size: 1.35rem;
+  line-height: 1;
+  color: var(--primary-glow);
+}
+
+.task-circle-center small {
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
   color: var(--text-muted);
 }
 
-.goal-explainer summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  color: var(--secondary);
-  font-weight: 600;
+.task-circle-info {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+
+.task-circle-count {
   font-size: 0.8rem;
-  list-style: none;
-}
-
-.goal-explainer summary::-webkit-details-marker {
-  display: none;
-}
-
-.goal-explainer[open] summary {
-  margin-block-end: 8px;
-}
-
-.goal-explainer p + p {
-  margin-block-start: var(--space-2);
-}
-
-.goal-explainer strong {
-  color: var(--text);
+  color: var(--secondary);
+  margin-block: 4px 6px;
 }
 
 /* ---------------------------------------------------------------------------

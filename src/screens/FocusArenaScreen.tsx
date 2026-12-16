@@ -12,6 +12,7 @@ import {
   Trees,
 } from 'lucide-react';
 import { AppState, FocusBank, FocusScene, ProductivityLevel } from '../types';
+import { forgeReward } from '../utils/forge';
 
 interface FocusArenaScreenProps {
   state: AppState;
@@ -125,6 +126,7 @@ export function FocusArenaScreen({
   );
   const [customMin, setCustomMin] = useState(35);
   const [selectedQuestId, setSelectedQuestId] = useState<string>(initialQuestId ?? '');
+  const [categoryKey, setCategoryKey] = useState<string>('');
   const [scene, setScene] = useState<FocusScene>('dungeon');
   const [aim, setAim] = useState('');
   const [rewardText, setRewardText] = useState('');
@@ -170,14 +172,8 @@ export function FocusArenaScreen({
   useEffect(() => {
     if (phase !== 'setup') return;
     if (rewardText.trim() !== '') return;
-    const key = plannedMinutes >= 50 ? '50' : plannedMinutes >= 25 ? '25' : '';
-    const rule =
-      state.forgeRules.find(
-        (r) => /focus/i.test(r.triggerLabel) && (key ? r.triggerLabel.includes(key) : true)
-      ) ??
-      state.forgeRules.find((r) => /focus/i.test(r.triggerLabel)) ??
-      state.forgeRules[0];
-    if (rule?.rewardTitle) setRewardText(rule.rewardTitle);
+    const triggerId = plannedMinutes >= 50 ? 'focus:50' : 'focus:25';
+    setRewardText(forgeReward(state.forgeRules, triggerId, 'Coffee break'));
   }, [preset, plannedMinutes, phase, state.forgeRules]);
 
   const totalSec = plannedMinutes * 60;
@@ -263,6 +259,7 @@ export function FocusArenaScreen({
       xp: finalXp,
       coins: finalCoins,
       questId: selectedQuestId || undefined,
+      category: isFreeFocus && categoryKey ? categoryKey : undefined,
       focusName: isFreeFocus ? aim.trim() : undefined,
       rewardAllocated: useReward ? rewardText.trim() || undefined : undefined,
       productivity: settlement.productivity,
@@ -430,15 +427,46 @@ export function FocusArenaScreen({
                 {isFreeFocus && (
                   <>
                     <label className="focus-field" style={{ marginBlockStart: '10px' }}>
-                      <span>Reward allocated to this block</span>
-                      <input
-                        type="text"
-                        placeholder="e.g., 20 min gaming after this"
-                        value={rewardText}
-                        disabled={!useReward}
-                        onChange={(e) => setRewardText(e.target.value)}
-                      />
+                      <span>Category (optional)</span>
+                      <select
+                        value={categoryKey}
+                        onChange={(e) => setCategoryKey(e.target.value)}
+                      >
+                        <option value="">No category</option>
+                        {Object.values(state.categories).map((cat) => (
+                          <option key={cat.key} value={cat.key}>
+                            {cat.label}
+                          </option>
+                        ))}
+                      </select>
                     </label>
+
+                    <div className="focus-field" style={{ marginBlockStart: '10px' }}>
+                      <span>Reward allocated to this block</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <input
+                          type="text"
+                          placeholder="e.g., 20 min gaming after this"
+                          value={rewardText}
+                          disabled={!useReward}
+                          onChange={(e) => setRewardText(e.target.value)}
+                          style={{ flex: '1 1 auto', minInlineSize: 0 }}
+                        />
+                        <input
+                          type="checkbox"
+                          aria-label="Include this reward"
+                          title="Include this reward (uncheck for no reward)"
+                          checked={useReward}
+                          onChange={(e) => setUseReward(e.target.checked)}
+                          style={{
+                            inlineSize: '18px',
+                            blockSize: '18px',
+                            flex: '0 0 auto',
+                            accentColor: 'var(--accent)',
+                          }}
+                        />
+                      </div>
+                    </div>
 
                     <div className="grid-equal-2" style={{ gap: '10px', marginBlockStart: '10px' }}>
                       <label className="focus-field">
@@ -465,14 +493,6 @@ export function FocusArenaScreen({
                       </label>
                     </div>
 
-                    <label className="focus-field" style={{ marginBlockStart: '10px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <input
-                        type="checkbox"
-                        checked={useReward}
-                        onChange={(e) => setUseReward(e.target.checked)}
-                      />
-                      <span>Include this reward (uncheck for no reward)</span>
-                    </label>
                   </>
                 )}
               </div>
