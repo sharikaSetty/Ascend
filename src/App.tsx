@@ -2,6 +2,7 @@ import { Session } from '@supabase/supabase-js';
 import { useEffect, useState } from 'react';
 import { AuthScreen } from './components/AuthScreen';
 import { BadgeCongratsModal } from './components/BadgeCongratsModal';
+import { CategorySetupModal } from './components/CategorySetupModal';
 import { DayReviewModal } from './components/DayReviewModal';
 import { InactiveBanner } from './components/InactiveBanner';
 import { LevelDownModal } from './components/LevelDownModal';
@@ -75,6 +76,7 @@ function AuthenticatedApp({ session, onSignOut }: AuthenticatedAppProps) {
     updateForgeRule,
     updateMonthlyTarget,
     setCategoryMonthlyTarget,
+    saveInitialCategories,
     addCategory,
     deleteCategory,
     updateAvatar,
@@ -235,8 +237,13 @@ function AuthenticatedApp({ session, onSignOut }: AuthenticatedAppProps) {
       />
 
       <DayReviewModal dates={reviewDays} onSubmit={answerDayReviews} />
+      <CategorySetupModal
+        open={!state.player.categoriesConfirmed}
+        categories={state.categories}
+        onSave={saveInitialCategories}
+      />
       <MonthlyTargetModal
-        open={monthlyTargetOpen}
+        open={Boolean(state.player.categoriesConfirmed) && monthlyTargetOpen}
         previous={state.player.monthlyTarget}
         onSave={updateMonthlyTarget}
         onOpenCategoryTargets={handleEditCategoryTargets}

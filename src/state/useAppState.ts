@@ -262,6 +262,9 @@ function hydrateState(parsed: Partial<AppState> | null | undefined): AppState {
         startedDate:
           parsed.player?.startedDate ??
           (parsed.heatLog && parsed.heatLog.length > 0 ? parsed.heatLog[0].date : todayIso()),
+        categoriesConfirmed:
+          parsed.player?.categoriesConfirmed ??
+          Boolean(parsed.player?.monthlyTarget?.confirmed || parsed.quests?.length || parsed.xpLog?.length),
         cheatDaysUsed:
           parsed.player?.cheatDaysUsed && typeof parsed.player.cheatDaysUsed === 'object'
             ? parsed.player.cheatDaysUsed
@@ -1515,6 +1518,18 @@ export function useAppState(options: UseAppStateOptions = {}) {
     });
   };
 
+  const saveInitialCategories = (nextCategories: AppState['categories']) => {
+    sfx.claim(state.rules.soundEnabled);
+    setState((prev) => ({
+      ...prev,
+      categories: nextCategories,
+      player: {
+        ...prev.player,
+        categoriesConfirmed: true,
+      },
+    }));
+  };
+
   const updateAvatar = (dataUrl: string | undefined) => {
     sfx.click(state.rules.soundEnabled);
     setState((prev) => ({
@@ -1589,6 +1604,7 @@ export function useAppState(options: UseAppStateOptions = {}) {
     updateForgeRule,
     updateMonthlyTarget,
     setCategoryMonthlyTarget,
+    saveInitialCategories,
     addCategory,
     deleteCategory,
     updateAvatar,

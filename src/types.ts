@@ -217,6 +217,8 @@ export interface PlayerProfile {
   };
   /** ISO date (YYYY-MM-DD) when this account started tracking (heatmap & reviews begin here). */
   startedDate?: string;
+  /** True after a new user completes the one-time custom life categories & targets setup. */
+  categoriesConfirmed?: boolean;
   /** ISO date (YYYY-MM-DD) of the last satisfied check-in. */
   lastSatisfiedDate?: string;
   /** ISO date (YYYY-MM-DD) of the last day with XP, focus or a subtask. */
