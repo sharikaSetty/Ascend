@@ -298,14 +298,29 @@ export function StatsScreen({ state, onEditCategoryTargets }: StatsScreenProps) 
 
   /* ------------------------------- Compare ------------------------------ */
 
-  const monthA = state.months.find((m) => m.id === monthAId) ?? state.months[state.months.length - 1];
-  const monthB = state.months.find((m) => m.id === monthBId) ?? state.months[state.months.length - 2];
-  const bestMonth = [...state.months].sort((a, b) => b.xpEarned - a.xpEarned)[0];
+  const emptyMonth = {
+    id: monthKey(),
+    label: new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }),
+    questsCompleted: 0,
+    focusHours: 0,
+    xpEarned: 0,
+    activeDays: 0,
+    gymSessions: 0,
+    longestFocusMin: 0,
+    cheatDaysUsed: 0,
+    weeklyQuests: [0, 0, 0, 0] as [number, number, number, number],
+  };
+  const monthsForCompare = state.months.length > 0 ? state.months : [emptyMonth];
+  const monthA = monthsForCompare.find((m) => m.id === monthAId) ?? monthsForCompare[monthsForCompare.length - 1];
+  const monthB =
+    monthsForCompare.find((m) => m.id === monthBId) ??
+    monthsForCompare[Math.max(0, monthsForCompare.length - 2)];
+  const bestMonth = [...monthsForCompare].sort((a, b) => b.xpEarned - a.xpEarned)[0];
   const overallDeltaPct =
     monthB.xpEarned > 0
       ? Math.round(((monthA.xpEarned - monthB.xpEarned) / monthB.xpEarned) * 100)
       : 0;
-  const maxTrendXp = Math.max(...state.months.map((m) => m.xpEarned), 100);
+  const maxTrendXp = Math.max(...monthsForCompare.map((m) => m.xpEarned), 100);
 
   const compareRows = [
     {
@@ -359,8 +374,8 @@ export function StatsScreen({ state, onEditCategoryTargets }: StatsScreenProps) 
     },
   ];
 
-  const trendPoints = state.months.map((m, i) => {
-    const x = 24 + (i * 272) / Math.max(1, state.months.length - 1);
+  const trendPoints = monthsForCompare.map((m, i) => {
+    const x = 24 + (i * 272) / Math.max(1, monthsForCompare.length - 1);
     const y = 104 - (m.xpEarned / maxTrendXp) * 80;
     return { x, y, m };
   });
@@ -787,7 +802,7 @@ export function StatsScreen({ state, onEditCategoryTargets }: StatsScreenProps) 
                   value={monthA.id}
                   onChange={(e) => setMonthAId(e.target.value)}
                 >
-                  {state.months.map((m) => (
+                  {monthsForCompare.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.label}
                     </option>
@@ -799,7 +814,7 @@ export function StatsScreen({ state, onEditCategoryTargets }: StatsScreenProps) 
                   value={monthB.id}
                   onChange={(e) => setMonthBId(e.target.value)}
                 >
-                  {state.months.map((m) => (
+                  {monthsForCompare.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.label}
                     </option>
@@ -890,7 +905,7 @@ export function StatsScreen({ state, onEditCategoryTargets }: StatsScreenProps) 
               </table>
             </div>
             <p className="muted" style={{ fontSize: '0.74rem', marginBlockStart: '8px' }}>
-              Fitness sessions are taken from the saved monthly summary for each month (demo data). They are not derived from XP. Difficulty level: small (S).
+              Fitness sessions are taken from the saved monthly summary for each month. Difficulty level: small (S).
             </p>
           </section>
 
