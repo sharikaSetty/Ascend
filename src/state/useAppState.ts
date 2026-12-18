@@ -503,6 +503,7 @@ export function useAppState(options: UseAppStateOptions = {}) {
 
   const [state, setState] = useState<AppState>(() => (supabase ? INITIAL_STATE : loadState()));
   const [dbLoading, setDbLoading] = useState<boolean>(() => Boolean(supabase && userId));
+  const [remoteReady, setRemoteReady] = useState<boolean>(() => !supabase);
   const [rewardDrop, setRewardDrop] = useState<RewardDropPayload | null>(null);
   const [projectComplete, setProjectComplete] = useState<ProjectCompletePayload | null>(null);
   const [levelUpTo, setLevelUpTo] = useState<number | null>(null);
@@ -519,17 +520,20 @@ export function useAppState(options: UseAppStateOptions = {}) {
     const client = supabase;
     if (!client) {
       setDbLoading(false);
+      setRemoteReady(true);
       return;
     }
     if (!userId) {
       remoteLoaded.current = false;
       setDbLoading(false);
+      setRemoteReady(false);
       return;
     }
 
     let cancelled = false;
     remoteLoaded.current = false;
     setDbLoading(true);
+    setRemoteReady(false);
 
     client
       .from('app_states')
@@ -539,7 +543,8 @@ export function useAppState(options: UseAppStateOptions = {}) {
       .then(({ data, error }) => {
         if (cancelled) return;
         if (error) {
-          // Keep app usable even if initial fetch hits a transient error
+          // Keep app usable even if initial fetch hits a transient error,
+          // without falsely prompting first-time onboarding modals.
           setDbLoading(false);
           return;
         }
@@ -549,6 +554,7 @@ export function useAppState(options: UseAppStateOptions = {}) {
           seenDecayAt.current = next.player.lastDecay?.at;
           setState(next);
           remoteLoaded.current = true;
+          setRemoteReady(true);
           setDbLoading(false);
           try {
             localStorage.removeItem(STORAGE_KEY);
@@ -573,6 +579,7 @@ export function useAppState(options: UseAppStateOptions = {}) {
         seenDecayAt.current = settledSeed.player.lastDecay?.at;
         setState(settledSeed);
         remoteLoaded.current = true;
+        setRemoteReady(true);
         setDbLoading(false);
 
         client
@@ -1410,24 +1417,39 @@ export function useAppState(options: UseAppStateOptions = {}) {
     }));
   };
 
+  const flushStateToDb = (nextState: AppState) => {
+    const client = supabase;
+    if (!client || !userId || !remoteLoaded.current) return;
+    void client
+      .from('app_states')
+      .upsert(
+        { user_id: userId, state: nextState, updated_at: new Date().toISOString() },
+        { onConflict: 'user_id' }
+      );
+  };
+
   const updateMonthlyTarget = (
     monthlyTarget: Omit<PlayerProfile['monthlyTarget'], 'monthId' | 'confirmed'>
   ) => {
     sfx.click(state.rules.soundEnabled);
-    setState((prev) => ({
-      ...prev,
-      player: {
-        ...prev.player,
-        monthlyTarget: {
-          ...monthlyTarget,
-          monthId: monthKey(),
-          confirmed: true,
-          label: monthlyTarget.label.trim() || 'Monthly Target',
-          target: Math.max(1, monthlyTarget.target),
-          current: Math.max(0, monthlyTarget.current),
+    setState((prev) => {
+      const next: AppState = {
+        ...prev,
+        player: {
+          ...prev.player,
+          monthlyTarget: {
+            ...monthlyTarget,
+            monthId: monthKey(),
+            confirmed: true,
+            label: monthlyTarget.label.trim() || 'Monthly Target',
+            target: Math.max(1, monthlyTarget.target),
+            current: Math.max(0, monthlyTarget.current),
+          },
         },
-      },
-    }));
+      };
+      flushStateToDb(next);
+      return next;
+    });
   };
 
   /** Adds a new category. Every place that lists categories reads state.categories. */
@@ -1520,14 +1542,18 @@ export function useAppState(options: UseAppStateOptions = {}) {
 
   const saveInitialCategories = (nextCategories: AppState['categories']) => {
     sfx.claim(state.rules.soundEnabled);
-    setState((prev) => ({
-      ...prev,
-      categories: nextCategories,
-      player: {
-        ...prev.player,
-        categoriesConfirmed: true,
-      },
-    }));
+    setState((prev) => {
+      const next: AppState = {
+        ...prev,
+        categories: nextCategories,
+        player: {
+          ...prev.player,
+          categoriesConfirmed: true,
+        },
+      };
+      flushStateToDb(next);
+      return next;
+    });
   };
 
   const updateAvatar = (dataUrl: string | undefined) => {
@@ -1568,6 +1594,7 @@ export function useAppState(options: UseAppStateOptions = {}) {
   return {
     state,
     dbLoading,
+    remoteReady,
     reviewDays,
     decay,
     rewardDrop,

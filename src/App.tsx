@@ -40,6 +40,7 @@ function AuthenticatedApp({ session, onSignOut }: AuthenticatedAppProps) {
   const {
     state,
     dbLoading,
+    remoteReady,
     decay,
     reviewDays,
     rewardDrop,
@@ -238,12 +239,12 @@ function AuthenticatedApp({ session, onSignOut }: AuthenticatedAppProps) {
 
       <DayReviewModal dates={reviewDays} onSubmit={answerDayReviews} />
       <CategorySetupModal
-        open={!state.player.categoriesConfirmed}
+        open={remoteReady && !state.player.categoriesConfirmed}
         categories={state.categories}
         onSave={saveInitialCategories}
       />
       <MonthlyTargetModal
-        open={Boolean(state.player.categoriesConfirmed) && monthlyTargetOpen}
+        open={remoteReady && Boolean(state.player.categoriesConfirmed) && monthlyTargetOpen}
         previous={state.player.monthlyTarget}
         onSave={updateMonthlyTarget}
         onOpenCategoryTargets={handleEditCategoryTargets}
