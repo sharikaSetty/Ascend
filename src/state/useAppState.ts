@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { supabase } from '../lib/supabase';
 import {
   AppState,
   BadgeItem,
@@ -168,11 +169,9 @@ function rollMonth(prev: AppState): AppState {
   };
 }
 
-function loadState(): AppState {
+function hydrateState(parsed: Partial<AppState> | null | undefined): AppState {
+  if (!parsed || typeof parsed !== 'object') return INITIAL_STATE;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return INITIAL_STATE;
-    const parsed = JSON.parse(raw) as Partial<AppState>;
     // Badge definitions come from the seed, so older saves get the new badge set.
     const badges = INITIAL_STATE.badges.map((badge) => ({ ...badge }));
     // Older saves used free-text trigger labels and had no badge rules.
@@ -223,10 +222,10 @@ function loadState(): AppState {
     // An older save has no vault: start the earned total at the current balance.
     const vault = parsed.vault
       ? {
-          ...INITIAL_STATE.vault,
-          ...parsed.vault,
-          claimedKeys: parsed.vault.claimedKeys ?? [],
-        }
+        ...INITIAL_STATE.vault,
+        ...parsed.vault,
+        claimedKeys: parsed.vault.claimedKeys ?? [],
+      }
       : { ...INITIAL_STATE.vault };
     return {
       ...INITIAL_STATE,
@@ -309,6 +308,19 @@ function loadState(): AppState {
   } catch {
     return INITIAL_STATE;
   }
+}
+
+function readLocalBackup(): Partial<AppState> | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Partial<AppState>) : null;
+  } catch {
+    return null;
+  }
+}
+
+function loadState(): AppState {
+  return hydrateState(readLocalBackup());
 }
 
 /**
@@ -474,8 +486,17 @@ function autoClaimBadges(state: AppState): { next: AppState; newly: BadgeItem[] 
   };
 }
 
-export function useAppState() {
-  const [state, setState] = useState<AppState>(loadState);
+export interface UseAppStateOptions {
+  userId?: string | null;
+  defaultPlayerName?: string;
+}
+
+export function useAppState(options: UseAppStateOptions = {}) {
+  const userId = options.userId ?? null;
+  const defaultPlayerName = options.defaultPlayerName;
+
+  const [state, setState] = useState<AppState>(() => (supabase ? INITIAL_STATE : loadState()));
+  const [dbLoading, setDbLoading] = useState<boolean>(() => Boolean(supabase && userId));
   const [rewardDrop, setRewardDrop] = useState<RewardDropPayload | null>(null);
   const [projectComplete, setProjectComplete] = useState<ProjectCompletePayload | null>(null);
   const [levelUpTo, setLevelUpTo] = useState<number | null>(null);
@@ -484,21 +505,150 @@ export function useAppState() {
   const [badgeCongrats, setBadgeCongrats] = useState<BadgeItem[]>([]);
   const seenDecayAt = useRef(state.player.lastDecay?.at);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [state]);
+  const remoteLoaded = useRef(false);
+  const lastActivityTouchAt = useRef(0);
 
-  // Settle overdue level-downs and write the finished days into the heat log.
+  // Load persisted state from Supabase for the signed-in user, migrating any existing localStorage data once.
   useEffect(() => {
+    const client = supabase;
+    if (!client) {
+      setDbLoading(false);
+      return;
+    }
+    if (!userId) {
+      remoteLoaded.current = false;
+      setDbLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    remoteLoaded.current = false;
+    setDbLoading(true);
+
+    client
+      .from('app_states')
+      .select('state')
+      .eq('user_id', userId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) {
+          // Keep app usable even if initial fetch hits a transient error
+          setDbLoading(false);
+          return;
+        }
+
+        if (data?.state) {
+          const next = settleHeatLog(applyDecay(hydrateState(data.state as Partial<AppState>)));
+          seenDecayAt.current = next.player.lastDecay?.at;
+          setState(next);
+          remoteLoaded.current = true;
+          setDbLoading(false);
+          try {
+            localStorage.removeItem(STORAGE_KEY);
+          } catch {
+            // Ignore storage errors
+          }
+          return;
+        }
+
+        // First sign-in for this user: transfer any existing localStorage data into Supabase.
+        const localBackup = readLocalBackup();
+        const baseSeed: AppState = localBackup
+          ? hydrateState(localBackup)
+          : {
+            ...INITIAL_STATE,
+            player: {
+              ...INITIAL_STATE.player,
+              name: defaultPlayerName?.trim() || INITIAL_STATE.player.name,
+            },
+          };
+        const settledSeed = settleHeatLog(applyDecay(baseSeed));
+        seenDecayAt.current = settledSeed.player.lastDecay?.at;
+        setState(settledSeed);
+        remoteLoaded.current = true;
+        setDbLoading(false);
+
+        client
+          .from('app_states')
+          .upsert(
+            { user_id: userId, state: settledSeed, updated_at: new Date().toISOString() },
+            { onConflict: 'user_id' }
+          )
+          .then(({ error: upsertError }) => {
+            if (!upsertError) {
+              try {
+                localStorage.removeItem(STORAGE_KEY);
+              } catch {
+                // Ignore storage errors
+              }
+            }
+          });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, defaultPlayerName]);
+
+  // Persist changes to Supabase (debounced + flushed on tab hide/close), or localStorage if unconfigured.
+  useEffect(() => {
+    const client = supabase;
+    if (!client) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return;
+    }
+
+    if (!userId || !remoteLoaded.current) return;
+
+    const persistNow = () => {
+      const now = Date.now();
+      if (now - lastActivityTouchAt.current > 60_000) {
+        lastActivityTouchAt.current = now;
+        void client.rpc('touch_user_activity');
+      }
+      return client
+        .from('app_states')
+        .upsert(
+          { user_id: userId, state, updated_at: new Date().toISOString() },
+          { onConflict: 'user_id' }
+        );
+    };
+
+    const timer = window.setTimeout(() => {
+      void persistNow();
+    }, 500);
+
+    const handleVisibilityOrHide = () => {
+      if (document.visibilityState === 'hidden') {
+        window.clearTimeout(timer);
+        void persistNow();
+      }
+    };
+
+    window.addEventListener('pagehide', handleVisibilityOrHide);
+    document.addEventListener('visibilitychange', handleVisibilityOrHide);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pagehide', handleVisibilityOrHide);
+      document.removeEventListener('visibilitychange', handleVisibilityOrHide);
+    };
+  }, [state, userId]);
+
+  // Settle overdue level-downs and write the finished days into the heat log (offline/local mode).
+  useEffect(() => {
+    if (supabase) return;
     setState((prev) => settleHeatLog(applyDecay(prev)));
   }, []);
 
   // Badges auto-claim as soon as their criteria hold, and open a congrats pop-up.
   useEffect(() => {
+    if (supabase && !remoteLoaded.current) return;
     const { next, newly } = autoClaimBadges(state);
     if (newly.length > 0) {
       setState((prev) => autoClaimBadges(prev).next);
@@ -586,9 +736,9 @@ export function useAppState() {
         monthlyTarget:
           prev.player.monthlyTarget.unit === 'XP'
             ? {
-                ...prev.player.monthlyTarget,
-                current: Math.max(0, prev.player.monthlyTarget.current + xpDelta),
-              }
+              ...prev.player.monthlyTarget,
+              current: Math.max(0, prev.player.monthlyTarget.current + xpDelta),
+            }
             : prev.player.monthlyTarget,
       },
       nextCategories,
@@ -711,11 +861,11 @@ export function useAppState() {
         quests: prev.quests.map((q) =>
           q.id === questId
             ? {
-                ...q,
-                status: 'completed',
-                completedAt: new Date().toISOString(),
-                subtasks: q.subtasks.map((s) => ({ ...s, completed: true })),
-              }
+              ...q,
+              status: 'completed',
+              completedAt: new Date().toISOString(),
+              subtasks: q.subtasks.map((s) => ({ ...s, completed: true })),
+            }
             : q
         ),
       };
@@ -734,10 +884,10 @@ export function useAppState() {
         quests: prev.quests.map((q) =>
           q.id === questId
             ? {
-                ...q,
-                status: q.subtasks.some((s) => s.completed) ? 'in-progress' : 'pending',
-                completedAt: undefined,
-              }
+              ...q,
+              status: q.subtasks.some((s) => s.completed) ? 'in-progress' : 'pending',
+              completedAt: undefined,
+            }
             : q
         ),
       })
@@ -811,9 +961,9 @@ export function useAppState() {
           monthlyTarget:
             nextPlayer.monthlyTarget.unit === 'quests'
               ? {
-                  ...nextPlayer.monthlyTarget,
-                  current: nextPlayer.monthlyTarget.current + 1,
-                }
+                ...nextPlayer.monthlyTarget,
+                current: nextPlayer.monthlyTarget.current + 1,
+              }
               : nextPlayer.monthlyTarget,
         },
         categories: nextCategories,
@@ -891,9 +1041,8 @@ export function useAppState() {
           id: `xl-${Date.now()}`,
           date: new Date().toISOString(),
           title: `Focus session — ${opts.minutesCompleted}m`,
-          how: `${opts.isFull ? 'Full' : 'Partial'} session${
-            quest ? ` · linked to ${quest.title}` : ' · free focus'
-          }${showPickedCategory ? ` · ${pickedCategoryLabel}` : ''}`,
+          how: `${opts.isFull ? 'Full' : 'Partial'} session${quest ? ` · linked to ${quest.title}` : ' · free focus'
+            }${showPickedCategory ? ` · ${pickedCategoryLabel}` : ''}`,
           xp,
           coins,
           reward:
@@ -912,11 +1061,11 @@ export function useAppState() {
           monthlyTarget:
             nextPlayer.monthlyTarget.unit === 'hours'
               ? {
-                  ...nextPlayer.monthlyTarget,
-                  current: Number(
-                    (nextPlayer.monthlyTarget.current + opts.minutesCompleted / 60).toFixed(1)
-                  ),
-                }
+                ...nextPlayer.monthlyTarget,
+                current: Number(
+                  (nextPlayer.monthlyTarget.current + opts.minutesCompleted / 60).toFixed(1)
+                ),
+              }
               : nextPlayer.monthlyTarget,
         },
         categories: nextCategories,
@@ -1398,6 +1547,7 @@ export function useAppState() {
 
   return {
     state,
+    dbLoading,
     reviewDays,
     decay,
     rewardDrop,

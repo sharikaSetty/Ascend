@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { Session } from '@supabase/supabase-js';
+import { useEffect, useState } from 'react';
+import { AuthScreen } from './components/AuthScreen';
 import { BadgeCongratsModal } from './components/BadgeCongratsModal';
 import { DayReviewModal } from './components/DayReviewModal';
 import { InactiveBanner } from './components/InactiveBanner';
@@ -17,14 +19,26 @@ import { QuestsScreen } from './screens/QuestsScreen';
 import { StatsScreen } from './screens/StatsScreen';
 import { VaultScreen } from './screens/VaultScreen';
 import { useAppState } from './state/useAppState';
+import { supabase } from './lib/supabase';
 import { ScreenId } from './types';
 import { forgeReward } from './utils/forge';
 import { monthKey } from './utils/quest';
 import { sfx } from './utils/sound';
 
-export function App() {
+interface AuthenticatedAppProps {
+  session: Session | null;
+  onSignOut?: () => void;
+}
+
+function AuthenticatedApp({ session, onSignOut }: AuthenticatedAppProps) {
+  const defaultPlayerName =
+    typeof session?.user.user_metadata?.player_name === 'string'
+      ? session.user.user_metadata.player_name
+      : undefined;
+
   const {
     state,
+    dbLoading,
     decay,
     reviewDays,
     rewardDrop,
@@ -64,7 +78,10 @@ export function App() {
     addCategory,
     deleteCategory,
     updateAvatar,
-  } = useAppState();
+  } = useAppState({
+    userId: session?.user.id ?? null,
+    defaultPlayerName,
+  });
 
   const [activeScreen, setActiveScreen] = useState<ScreenId>('hub');
   const [focusSeed, setFocusSeed] = useState<{ questId?: string; quickTwoMin?: boolean; seq: number }>({
@@ -92,6 +109,19 @@ export function App() {
     setActiveScreen('focus');
   };
 
+  if (dbLoading) {
+    return (
+      <div className="auth-shell">
+        <div className="card auth-card" style={{ textAlign: 'center' }}>
+          <strong>Syncing your RPG data…</strong>
+          <span style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+            Loading your quests, XP, and vault from Supabase.
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
       <Navbar
@@ -100,6 +130,8 @@ export function App() {
         player={state.player}
         soundEnabled={state.rules.soundEnabled}
         onToggleSound={toggleSound}
+        userEmail={session?.user.email}
+        onSignOut={onSignOut}
       />
 
       {/* Floating Gold XP Badges */}
@@ -222,6 +254,85 @@ export function App() {
       />
     </>
   );
+}
+
+export function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(() => Boolean(supabase));
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+
+    let mounted = true;
+
+    const verifyActiveAccount = async (nextSession: Session | null) => {
+      if (!nextSession) {
+        if (mounted) {
+          setSession(null);
+          setAuthLoading(false);
+        }
+        return;
+      }
+
+      const { data: disabled } = await client.rpc('touch_user_activity');
+      if (disabled) {
+        await client.auth.signOut();
+        if (mounted) {
+          setSession(null);
+          setAuthNotice('This account has been disabled due to inactivity or administrative action.');
+          setAuthLoading(false);
+        }
+        return;
+      }
+
+      if (mounted) {
+        setAuthNotice(null);
+        setSession(nextSession);
+        setAuthLoading(false);
+      }
+    };
+
+    client.auth.getSession().then(({ data }) => {
+      void verifyActiveAccount(data.session);
+    });
+
+    const { data: listener } = client.auth.onAuthStateChange((_event, nextSession) => {
+      void verifyActiveAccount(nextSession);
+    });
+
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  const handleSignOut = async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setSession(null);
+  };
+
+  if (!supabase) {
+    return <AuthenticatedApp session={null} />;
+  }
+
+  if (authLoading) {
+    return (
+      <div className="auth-shell">
+        <div className="card auth-card" style={{ textAlign: 'center' }}>
+          <strong>Checking session…</strong>
+        </div>
+      </div>
+    );
+  }
+
+  if (!session) {
+    return <AuthScreen externalNotice={authNotice} />;
+  }
+
+  return <AuthenticatedApp key={session.user.id} session={session} onSignOut={handleSignOut} />;
 }
 
 export default App;

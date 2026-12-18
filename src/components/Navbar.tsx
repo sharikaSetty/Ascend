@@ -6,6 +6,7 @@ import {
   Flame,
   Hammer,
   ListChecks,
+  LogOut,
   Shield,
   Timer,
   Volume2,
@@ -19,6 +20,8 @@ interface NavbarProps {
   player: PlayerProfile;
   soundEnabled: boolean;
   onToggleSound: () => void;
+  userEmail?: string;
+  onSignOut?: () => void;
 }
 
 const NAV_ITEMS: { id: ScreenId; label: string; icon: typeof Compass }[] = [
@@ -37,6 +40,8 @@ export function Navbar({
   player,
   soundEnabled,
   onToggleSound,
+  userEmail,
+  onSignOut,
 }: NavbarProps) {
   return (
     <>
@@ -92,6 +97,19 @@ export function Navbar({
               <Flame size={13} className={player.streakAtRisk ? '' : 'flame-active'} aria-hidden="true" />
               <span className="mono">{player.streak}d</span>
             </span>
+
+            {onSignOut && (
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={onSignOut}
+                aria-label="Sign out"
+                title={userEmail ? `Sign out (${userEmail})` : 'Sign out'}
+                style={{ padding: '6px 10px' }}
+              >
+                <LogOut size={16} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
       </header>
