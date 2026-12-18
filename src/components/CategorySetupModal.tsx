@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Layers, Plus, Trash2 } from 'lucide-react';
 import { CategoryStat } from '../types';
-import { CATEGORY_COLORS, monthKey, pickCategoryColorId } from '../utils/quest';
+import { CATEGORY_COLORS, monthKey } from '../utils/quest';
 
 interface CategorySetupModalProps {
   open: boolean;
@@ -16,16 +16,30 @@ interface DraftCategory {
   targetXp: string;
 }
 
-const RECOMMENDED_CATEGORIES: DraftCategory[] = [
-  { key: 'fitness', label: 'Fitness', color: 'rose', targetXp: '300' },
-  { key: 'studies', label: 'Studies', color: 'blue', targetXp: '400' },
-  { key: 'creativity', label: 'Creativity', color: 'violet', targetXp: '300' },
-];
+function randomColor(used: string[]): string {
+  const available = CATEGORY_COLORS.filter((c) => !used.includes(c.id));
+  const pool = available.length > 0 ? available : CATEGORY_COLORS;
+  return pool[Math.floor(Math.random() * pool.length)].id;
+}
+
+function buildRecommended(): DraftCategory[] {
+  const used: string[] = [];
+  const seeds = [
+    { key: 'fitness', label: 'Fitness', targetXp: '300' },
+    { key: 'studies', label: 'Studies', targetXp: '400' },
+    { key: 'creativity', label: 'Creativity', targetXp: '300' },
+  ];
+  return seeds.map((s) => {
+    const color = randomColor(used);
+    used.push(color);
+    return { ...s, color };
+  });
+}
 
 /** Shown once after sign-up so every user sets their custom life categories and monthly XP targets. */
 export function CategorySetupModal({ open, categories, onSave }: CategorySetupModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const [drafts, setDrafts] = useState<DraftCategory[]>(() => RECOMMENDED_CATEGORIES);
+  const [drafts, setDrafts] = useState<DraftCategory[]>(buildRecommended);
   const [newName, setNewName] = useState('');
   const [newTarget, setNewTarget] = useState('300');
 
@@ -38,24 +52,25 @@ export function CategorySetupModal({ open, categories, onSave }: CategorySetupMo
 
   useEffect(() => {
     if (open) {
-      setDrafts(RECOMMENDED_CATEGORIES);
+      setDrafts(buildRecommended());
     }
   }, [open]);
 
   const handleAddCategory = () => {
     const label = newName.trim();
     if (!label) return;
-    const baseKey = label
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'category';
+    const baseKey =
+      label
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'category';
     let key = baseKey;
     let suffix = 2;
     while (drafts.some((d) => d.key === key)) {
       key = `${baseKey}-${suffix}`;
       suffix += 1;
     }
-    const color = pickCategoryColorId(drafts.map((d) => d.color));
+    const color = randomColor(drafts.map((d) => d.color));
     const parsedTarget = Math.max(1, Math.round(Number(newTarget) || 300));
     setDrafts((prev) => [...prev, { key, label, color, targetXp: String(parsedTarget) }]);
     setNewName('');
@@ -98,26 +113,38 @@ export function CategorySetupModal({ open, categories, onSave }: CategorySetupMo
       className="card card-violet monthly-target-dialog"
       aria-labelledby="category-setup-title"
       onCancel={(e) => e.preventDefault()}
+      style={{ inlineSize: 'min(480px, calc(100vw - 32px))' }}
     >
-      <form onSubmit={handleSubmit} className="modal-stack">
-        <div className="modal-head">
-          <div className="modal-badge">
-            <Layers size={18} aria-hidden="true" />
+      <form onSubmit={handleSubmit} className="modal-stack" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div className="modal-head" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          <div className="modal-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--primary-glow)', fontSize: '0.8rem', fontWeight: 700 }}>
+            <Layers size={16} aria-hidden="true" />
             <span>Welcome Setup</span>
           </div>
-          <h2 id="category-setup-title">Set Your Life Categories &amp; Targets</h2>
-          <p className="muted" style={{ fontSize: '0.84rem', margin: 0 }}>
-            Customize your life categories and monthly XP targets before starting. You can adjust them anytime in Forge.
+          <h2 id="category-setup-title" style={{ margin: 0, fontSize: '1.15rem' }}>
+            Set Your Life Categories &amp; Targets
+          </h2>
+          <p className="muted" style={{ fontSize: '0.82rem', margin: 0, lineHeight: 1.45 }}>
+            Customize your categories and monthly XP targets. You can always adjust them later in Forge.
           </p>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '260px', overflowY: 'auto' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+            maxHeight: '240px',
+            overflowY: 'auto',
+            paddingRight: '2px',
+          }}
+        >
           {drafts.map((item) => (
             <div
               key={item.key}
               style={{
                 display: 'grid',
-                gridTemplateColumns: '1fr 90px 100px auto',
+                gridTemplateColumns: 'minmax(0, 1fr) 88px auto',
                 gap: '8px',
                 alignItems: 'center',
               }}
@@ -132,22 +159,8 @@ export function CategorySetupModal({ open, categories, onSave }: CategorySetupMo
                   )
                 }
                 aria-label="Category name"
+                style={{ minWidth: 0, width: '100%' }}
               />
-              <select
-                value={item.color}
-                onChange={(e) =>
-                  setDrafts((prev) =>
-                    prev.map((d) => (d.key === item.key ? { ...d, color: e.target.value } : d))
-                  )
-                }
-                aria-label="Category color"
-              >
-                {CATEGORY_COLORS.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.id}
-                  </option>
-                ))}
-              </select>
               <input
                 type="number"
                 min={1}
@@ -159,6 +172,7 @@ export function CategorySetupModal({ open, categories, onSave }: CategorySetupMo
                   )
                 }
                 aria-label="Monthly XP target"
+                style={{ minWidth: 0, width: '100%' }}
               />
               <button
                 type="button"
@@ -167,7 +181,7 @@ export function CategorySetupModal({ open, categories, onSave }: CategorySetupMo
                 disabled={drafts.length <= 1}
                 aria-label={`Remove ${item.label}`}
                 title="Remove category"
-                style={{ padding: '6px 8px' }}
+                style={{ padding: '7px 9px' }}
               >
                 <Trash2 size={14} aria-hidden="true" />
               </button>
@@ -178,10 +192,10 @@ export function CategorySetupModal({ open, categories, onSave }: CategorySetupMo
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: '1fr 100px auto',
+            gridTemplateColumns: 'minmax(0, 1fr) 88px auto',
             gap: '8px',
             alignItems: 'center',
-            paddingTop: '6px',
+            paddingTop: '10px',
             borderTop: '1px solid var(--border)',
           }}
         >
@@ -190,6 +204,7 @@ export function CategorySetupModal({ open, categories, onSave }: CategorySetupMo
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             placeholder="Add custom category..."
+            style={{ minWidth: 0, width: '100%' }}
           />
           <input
             type="number"
@@ -198,6 +213,7 @@ export function CategorySetupModal({ open, categories, onSave }: CategorySetupMo
             onChange={(e) => setNewTarget(e.target.value)}
             placeholder="XP"
             aria-label="New category XP target"
+            style={{ minWidth: 0, width: '100%' }}
           />
           <button type="button" className="btn-secondary" onClick={handleAddCategory}>
             <Plus size={14} aria-hidden="true" />
@@ -205,7 +221,7 @@ export function CategorySetupModal({ open, categories, onSave }: CategorySetupMo
           </button>
         </div>
 
-        <div className="modal-actions">
+        <div className="modal-actions" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '4px' }}>
           <button type="submit" className="btn-primary">
             Save Categories &amp; Continue
           </button>
