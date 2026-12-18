@@ -259,6 +259,9 @@ function hydrateState(parsed: Partial<AppState> | null | undefined): AppState {
       player: {
         ...INITIAL_STATE.player,
         ...(parsed.player ?? {}),
+        startedDate:
+          parsed.player?.startedDate ??
+          (parsed.heatLog && parsed.heatLog.length > 0 ? parsed.heatLog[0].date : todayIso()),
         cheatDaysUsed:
           parsed.player?.cheatDaysUsed && typeof parsed.player.cheatDaysUsed === 'object'
             ? parsed.player.cheatDaysUsed
@@ -1526,8 +1529,9 @@ export function useAppState(options: UseAppStateOptions = {}) {
   // A busy day counts as a valid day, so it also resets the inactive run.
   const decay = decayState(state.player, todayIso(), state.busyDays);
 
-  // Count the unmarked days that end at yesterday. The review popup lists them.
+  // Count the unmarked days that end at yesterday, stopping before the user's start date.
   const reviewDays: string[] = [];
+  const startedDate = state.player.startedDate;
   const settledMarks = new Set(
     (state.heatLog ?? [])
       .filter((day) => day.mark === 'satisfied' || day.mark === 'busy')
@@ -1535,6 +1539,7 @@ export function useAppState(options: UseAppStateOptions = {}) {
   );
   for (let offset = 1; offset < HEAT_DAYS; offset += 1) {
     const date = dateKeyWithOffset(offset);
+    if (startedDate && date < startedDate) break;
     const marked =
       state.busyDays.includes(date) ||
       state.player.lastSatisfiedDate === date ||

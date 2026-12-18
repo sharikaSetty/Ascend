@@ -30,6 +30,7 @@ interface BusyTip {
 
 function buildCells(days: HeatDay[]): HeatCell[] {
   const byDate = new Map(days.map((day) => [day.date, day]));
+  const today = todayIso();
   const cells: HeatCell[] = [];
 
   for (let offset = CELL_COUNT - 1; offset >= 0; offset -= 1) {
@@ -41,7 +42,7 @@ function buildCells(days: HeatDay[]): HeatCell[] {
         date,
         state: 'open',
         level: 0,
-        title: `${date}: today, still open`,
+        title: date === today ? `${date}: today, still open` : `${date}: not started yet`,
         locked: false,
       });
       continue;

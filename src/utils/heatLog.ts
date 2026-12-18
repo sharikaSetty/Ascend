@@ -26,9 +26,11 @@ function activityOn(state: AppState, date: string): number {
 export function settleHeatLog(state: AppState, today = todayIso()): AppState {
   const byDate = new Map((state.heatLog ?? []).map((day) => [day.date, day]));
   const lockBefore = dateKeyWithOffset(2, today);
+  const startedDate = state.player.startedDate;
 
   for (let offset = HEAT_DAYS - 1; offset >= 1; offset -= 1) {
     const date = dateKeyWithOffset(offset, today);
+    if (startedDate && date < startedDate) continue;
     const existing = byDate.get(date);
     const explicit = state.dayMarks?.[date];
     // Locked days stay as they are, unless the player marked them in the review.

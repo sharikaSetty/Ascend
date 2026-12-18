@@ -215,6 +215,8 @@ export interface PlayerProfile {
     monthId: string;
     count: number;
   };
+  /** ISO date (YYYY-MM-DD) when this account started tracking (heatmap & reviews begin here). */
+  startedDate?: string;
   /** ISO date (YYYY-MM-DD) of the last satisfied check-in. */
   lastSatisfiedDate?: string;
   /** ISO date (YYYY-MM-DD) of the last day with XP, focus or a subtask. */

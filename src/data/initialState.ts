@@ -25,6 +25,7 @@ export const INITIAL_STATE: AppState = {
     satisfiedStreak: 0,
     cheatDaysAvailable: 0,
     cheatDaysUsed: { monthId: monthKey(), count: 0 },
+    startedDate: todayIso(),
     lastActiveDate: todayIso(),
     levelDowns: 0,
     overallGoal: {
