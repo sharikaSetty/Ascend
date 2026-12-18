@@ -2331,13 +2331,6 @@ dialog[open] {
   line-height: 1.45;
 }
 
-.auth-slots-row {
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-  color: var(--secondary);
-  margin-top: 2px;
-}
-
 .auth-alert {
   padding: 10px var(--space-3);
   border-radius: var(--radius-md);

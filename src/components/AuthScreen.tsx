@@ -1,13 +1,6 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useState } from 'react';
 import { AlertTriangle, LogIn, Shield, UserPlus } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-
-interface SignupStatus {
-  active_count: number;
-  max_users: number;
-  slots_remaining: number;
-  can_signup: boolean;
-}
 
 interface AuthScreenProps {
   externalNotice?: string | null;
@@ -20,27 +13,6 @@ export function AuthScreen({ externalNotice }: AuthScreenProps) {
   const [playerName, setPlayerName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [signupStatus, setSignupStatus] = useState<SignupStatus | null>(null);
-  const [statusLoading, setStatusLoading] = useState(false);
-
-  const loadSignupStatus = async () => {
-    if (!supabase) return;
-    setStatusLoading(true);
-    try {
-      const { data, error: rpcError } = await supabase.rpc('get_signup_status');
-      if (!rpcError && data) {
-        setSignupStatus(data as SignupStatus);
-      }
-    } finally {
-      setStatusLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (mode === 'signup') {
-      void loadSignupStatus();
-    }
-  }, [mode]);
 
   const switchMode = (next: 'login' | 'signup') => {
     setMode(next);
@@ -67,19 +39,6 @@ export function AuthScreen({ externalNotice }: AuthScreenProps) {
           setError(signInError.message);
         }
       } else {
-        // Re-check live capacity (and prune >1 month inactive accounts) right before creating account
-        const { data: freshStatus, error: statusError } = await supabase.rpc('get_signup_status');
-        if (!statusError && freshStatus) {
-          const parsed = freshStatus as SignupStatus;
-          setSignupStatus(parsed);
-          if (!parsed.can_signup) {
-            setError(
-              `Maximum limit of ${parsed.max_users} accounts reached. Accounts inactive for more than 1 month are removed automatically.`
-            );
-            return;
-          }
-        }
-
         const trimmedName = playerName.trim();
         const { data, error: signUpError } = await supabase.auth.signUp({
           email: email.trim(),
@@ -108,8 +67,6 @@ export function AuthScreen({ externalNotice }: AuthScreenProps) {
       setLoading(false);
     }
   };
-
-  const atLimit = mode === 'signup' && signupStatus !== null && !signupStatus.can_signup;
 
   return (
     <div className="auth-shell">
@@ -151,18 +108,10 @@ export function AuthScreen({ externalNotice }: AuthScreenProps) {
           <div className="auth-warning" role="alert">
             <AlertTriangle size={18} aria-hidden="true" />
             <div className="auth-warning-body">
-              <div className="auth-warning-title">Account Limit &amp; Inactivity Policy</div>
+              <div className="auth-warning-title">Inactivity Policy</div>
               <p className="auth-warning-text">
-                At most <strong>10 accounts</strong> are allowed at any time. Any account inactive for{' '}
-                <strong>more than 1 month</strong> will be automatically disabled and removed to free space.
+                Accounts inactive for <strong>more than 1 month</strong> will be automatically deleted.
               </p>
-              <div className="auth-slots-row">
-                {statusLoading
-                  ? 'Checking available account slots…'
-                  : signupStatus
-                    ? `Accounts active: ${signupStatus.active_count} / ${signupStatus.max_users} (${signupStatus.slots_remaining} slot${signupStatus.slots_remaining === 1 ? '' : 's'} left)`
-                    : 'Capacity: Max 10 accounts'}
-              </div>
             </div>
           </div>
         )}
@@ -213,20 +162,14 @@ export function AuthScreen({ externalNotice }: AuthScreenProps) {
             />
           </label>
 
-          <button
-            type="submit"
-            className="btn-primary auth-submit"
-            disabled={loading || atLimit}
-          >
+          <button type="submit" className="btn-primary auth-submit" disabled={loading}>
             {loading
               ? mode === 'login'
                 ? 'Signing in…'
                 : 'Creating account…'
               : mode === 'login'
                 ? 'Log In to Ascend'
-                : atLimit
-                  ? 'Account Limit Reached (10/10)'
-                  : 'Create Account'}
+                : 'Create Account'}
           </button>
         </form>
       </div>
