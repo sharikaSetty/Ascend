@@ -113,120 +113,111 @@ export function CategorySetupModal({ open, categories, onSave }: CategorySetupMo
       className="card card-violet monthly-target-dialog"
       aria-labelledby="category-setup-title"
       onCancel={(e) => e.preventDefault()}
-      style={{ inlineSize: 'min(480px, calc(100vw - 32px))' }}
     >
-      <form onSubmit={handleSubmit} className="modal-stack" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-        <div className="modal-head" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          <div className="modal-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--primary-glow)', fontSize: '0.8rem', fontWeight: 700 }}>
-            <Layers size={16} aria-hidden="true" />
-            <span>Welcome Setup</span>
-          </div>
-          <h2 id="category-setup-title" style={{ margin: 0, fontSize: '1.15rem' }}>
-            Set Your Life Categories &amp; Targets
-          </h2>
-          <p className="muted" style={{ fontSize: '0.82rem', margin: 0, lineHeight: 1.45 }}>
-            Customize your categories and monthly XP targets. You can always adjust them later in Forge.
-          </p>
-        </div>
-
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '8px',
-            maxHeight: '240px',
-            overflowY: 'auto',
-            paddingRight: '2px',
-          }}
-        >
-          {drafts.map((item) => (
-            <div
-              key={item.key}
+      {open && (
+        <form className="dialog-body category-setup-form" onSubmit={handleSubmit}>
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+            <span
               style={{
+                inlineSize: '40px',
+                blockSize: '40px',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--primary-soft)',
+                border: '1px solid var(--primary-border)',
+                color: 'var(--primary-glow)',
                 display: 'grid',
-                gridTemplateColumns: 'minmax(0, 1fr) 88px auto',
-                gap: '8px',
-                alignItems: 'center',
+                placeItems: 'center',
+                flexShrink: 0,
               }}
+              aria-hidden="true"
             >
-              <input
-                type="text"
-                required
-                value={item.label}
-                onChange={(e) =>
-                  setDrafts((prev) =>
-                    prev.map((d) => (d.key === item.key ? { ...d, label: e.target.value } : d))
-                  )
-                }
-                aria-label="Category name"
-                style={{ minWidth: 0, width: '100%' }}
-              />
-              <input
-                type="number"
-                min={1}
-                required
-                value={item.targetXp}
-                onChange={(e) =>
-                  setDrafts((prev) =>
-                    prev.map((d) => (d.key === item.key ? { ...d, targetXp: e.target.value } : d))
-                  )
-                }
-                aria-label="Monthly XP target"
-                style={{ minWidth: 0, width: '100%' }}
-              />
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => handleRemove(item.key)}
-                disabled={drafts.length <= 1}
-                aria-label={`Remove ${item.label}`}
-                title="Remove category"
-                style={{ padding: '7px 9px' }}
-              >
-                <Trash2 size={14} aria-hidden="true" />
-              </button>
+              <Layers size={20} />
+            </span>
+            <div>
+              <h2 id="category-setup-title" style={{ fontSize: '1.15rem', margin: 0 }}>
+                Set Your Life Categories &amp; Targets
+              </h2>
+              <p className="muted" style={{ fontSize: '0.8rem', margin: '2px 0 0' }}>
+                Customize your categories and monthly XP targets. Colors are assigned automatically.
+              </p>
             </div>
-          ))}
-        </div>
+          </div>
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1fr) 88px auto',
-            gap: '8px',
-            alignItems: 'center',
-            paddingTop: '10px',
-            borderTop: '1px solid var(--border)',
-          }}
-        >
-          <input
-            type="text"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="Add custom category..."
-            style={{ minWidth: 0, width: '100%' }}
-          />
-          <input
-            type="number"
-            min={1}
-            value={newTarget}
-            onChange={(e) => setNewTarget(e.target.value)}
-            placeholder="XP"
-            aria-label="New category XP target"
-            style={{ minWidth: 0, width: '100%' }}
-          />
-          <button type="button" className="btn-secondary" onClick={handleAddCategory}>
-            <Plus size={14} aria-hidden="true" />
-            <span>Add</span>
-          </button>
-        </div>
+          <div className="category-setup-grid muted" style={{ fontSize: '0.74rem', fontWeight: 600 }}>
+            <span>Category</span>
+            <span>Monthly XP</span>
+            <span aria-hidden="true" />
+          </div>
 
-        <div className="modal-actions" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '4px' }}>
-          <button type="submit" className="btn-primary">
-            Save Categories &amp; Continue
-          </button>
-        </div>
-      </form>
+          <div className="category-setup-list">
+            {drafts.map((item) => (
+              <div key={item.key} className="category-setup-grid">
+                <input
+                  type="text"
+                  required
+                  value={item.label}
+                  onChange={(e) =>
+                    setDrafts((prev) =>
+                      prev.map((d) => (d.key === item.key ? { ...d, label: e.target.value } : d))
+                    )
+                  }
+                  aria-label="Category name"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={item.targetXp}
+                  onChange={(e) =>
+                    setDrafts((prev) =>
+                      prev.map((d) => (d.key === item.key ? { ...d, targetXp: e.target.value } : d))
+                    )
+                  }
+                  aria-label="Monthly XP target"
+                />
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => handleRemove(item.key)}
+                  disabled={drafts.length <= 1}
+                  aria-label={`Remove ${item.label}`}
+                  title="Remove category"
+                  style={{ padding: '7px 9px' }}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="category-setup-add">
+            <input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="Add custom category..."
+            />
+            <input
+              type="number"
+              min={1}
+              value={newTarget}
+              onChange={(e) => setNewTarget(e.target.value)}
+              placeholder="XP"
+              aria-label="New category XP target"
+            />
+            <button type="button" className="btn-secondary" onClick={handleAddCategory}>
+              <Plus size={14} aria-hidden="true" />
+              <span>Add</span>
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '4px' }}>
+            <button type="submit" className="btn-primary">
+              Save Categories &amp; Continue
+            </button>
+          </div>
+        </form>
+      )}
     </dialog>
   );
 }

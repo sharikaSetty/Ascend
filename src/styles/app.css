@@ -909,6 +909,46 @@ input:hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:dis
   max-inline-size: min(480px, calc(100dvw - 2rem));
 }
 
+.category-setup-form {
+  padding: var(--space-1);
+  overflow: visible;
+}
+
+.category-setup-grid,
+.category-setup-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px 68px;
+  gap: 8px;
+  align-items: center;
+}
+
+.category-setup-grid input,
+.category-setup-add input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  box-sizing: border-box;
+}
+
+.category-setup-grid input:focus-visible,
+.category-setup-add input:focus-visible {
+  outline: 2px solid var(--secondary);
+  outline-offset: -1px;
+}
+
+.category-setup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-block-size: 240px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.category-setup-add {
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--border);
+}
+
 .confirm-dialog {
   max-inline-size: min(440px, calc(100dvw - 2rem));
 }
