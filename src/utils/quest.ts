@@ -146,7 +146,30 @@ export function todayKey(date = new Date()): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** The current month, as YYYY-MM. Used by the monthly category targets. */
+/** The current local calendar month, as YYYY-MM. Used by the monthly targets. */
 export function monthKey(date = new Date()): string {
-  return date.toISOString().slice(0, 7);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  return `${year}-${month}`;
+}
+
+/** Full English name of the month for a date, e.g. "December". */
+export function monthName(date = new Date()): string {
+  return date.toLocaleString('en-US', { month: 'long' });
+}
+
+const MONTH_NAME_RE =
+  /\b(january|february|march|april|may|june|july|august|september|october|november|december)\b/i;
+
+/** Updates any month-based target label (e.g. "December Target") to the current month name. */
+export function rollMonthLabel(label: string, date = new Date()): string {
+  const current = monthName(date);
+  const trimmed = label.trim();
+  if (!trimmed || /^monthly\s+target$/i.test(trimmed)) {
+    return `${current} Target`;
+  }
+  if (MONTH_NAME_RE.test(trimmed)) {
+    return trimmed.replace(MONTH_NAME_RE, current);
+  }
+  return trimmed;
 }

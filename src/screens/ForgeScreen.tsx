@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Calendar, Hammer, Plus, Sliders, Trash2 } from 'lucide-react';
 import { AppState, CategoryKey, ForgeRule, PlayerProfile } from '../types';
 import { forgeTriggerOptions } from '../utils/forge';
+import { monthName } from '../utils/quest';
 
 /** Free number entry. On blur or Enter, empty, 0 or invalid values become the minimum. */
 function TargetInput({
@@ -202,7 +203,7 @@ export function ForgeScreen({
               type="text"
               value={monthLabel}
               onChange={(e) => setMonthLabel(e.target.value)}
-              placeholder="e.g., December Target"
+              placeholder={`e.g., ${monthName()} Target`}
             />
           </label>
 

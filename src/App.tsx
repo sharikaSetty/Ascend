@@ -41,6 +41,7 @@ function AuthenticatedApp({ session, onSignOut }: AuthenticatedAppProps) {
     state,
     dbLoading,
     remoteReady,
+    flushPendingSave,
     decay,
     reviewDays,
     rewardDrop,
@@ -112,6 +113,13 @@ function AuthenticatedApp({ session, onSignOut }: AuthenticatedAppProps) {
     setActiveScreen('focus');
   };
 
+  const handleSafeSignOut = onSignOut
+    ? async () => {
+        await flushPendingSave();
+        await onSignOut();
+      }
+    : undefined;
+
   if (dbLoading) {
     return (
       <div className="auth-shell">
@@ -134,7 +142,7 @@ function AuthenticatedApp({ session, onSignOut }: AuthenticatedAppProps) {
         soundEnabled={state.rules.soundEnabled}
         onToggleSound={toggleSound}
         userEmail={session?.user.email}
-        onSignOut={onSignOut}
+        onSignOut={handleSafeSignOut}
       />
 
       {/* Floating Gold XP Badges */}
@@ -274,9 +282,11 @@ export function App() {
     if (!client) return;
 
     let mounted = true;
+    let verifiedUserId: string | null = null;
 
     const verifyActiveAccount = async (nextSession: Session | null) => {
       if (!nextSession) {
+        verifiedUserId = null;
         if (mounted) {
           setSession(null);
           setAuthLoading(false);
@@ -284,30 +294,34 @@ export function App() {
         return;
       }
 
-      const { data: disabled } = await client.rpc('touch_user_activity');
-      if (disabled) {
-        await client.auth.signOut();
-        if (mounted) {
-          setSession(null);
-          setAuthNotice('This account has been disabled due to inactivity or administrative action.');
-          setAuthLoading(false);
+      if (verifiedUserId !== nextSession.user.id) {
+        const { data: disabled } = await client.rpc('touch_user_activity');
+        if (disabled) {
+          verifiedUserId = null;
+          await client.auth.signOut();
+          if (mounted) {
+            setSession(null);
+            setAuthNotice('This account has been disabled due to inactivity or administrative action.');
+            setAuthLoading(false);
+          }
+          return;
         }
-        return;
+        verifiedUserId = nextSession.user.id;
       }
 
       if (mounted) {
         setAuthNotice(null);
-        setSession(nextSession);
+        setSession((prev) => (prev?.user.id === nextSession.user.id ? prev : nextSession));
         setAuthLoading(false);
       }
     };
 
-    client.auth.getSession().then(({ data }) => {
-      void verifyActiveAccount(data.session);
-    });
-
     const { data: listener } = client.auth.onAuthStateChange((_event, nextSession) => {
       void verifyActiveAccount(nextSession);
+    });
+
+    client.auth.getSession().then(({ data }) => {
+      void verifyActiveAccount(data.session);
     });
 
     return () => {

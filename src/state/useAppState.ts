@@ -25,7 +25,9 @@ import {
   CHEAT_STREAK_GOAL,
   defaultCategoryColorId,
   monthKey,
+  monthName,
   pickCategoryColorId,
+  rollMonthLabel,
   todayKey,
 } from '../utils/quest';
 import { dateKeyWithOffset, decayState, levelDownPercent, todayIso } from '../utils/decay';
@@ -68,36 +70,29 @@ function overallGoalTargetXp(quests: Quest[]): number {
   return Math.max(1, sum);
 }
 
-/** Name of the current month, e.g. "January". */
-function monthName(date = new Date()): string {
-  return date.toLocaleString('en-US', { month: 'long' });
-}
-
-/** Replaces an auto label like "December Target" with the new month name. */
-function rollLabel(label: string): string {
-  return /^[A-Z][a-z]+ Target$/.test(label) ? `${monthName()} Target` : label;
-}
-
-/** Keeps old renamed categories and any categories the player added. */
+/** Keeps the user's saved categories (migrating legacy keys if present). */
 function normalizeCategories(
   raw: Record<string, AppState['categories'][CategoryKey]> | undefined
 ): AppState['categories'] {
   const thisMonth = monthKey();
-  const next: AppState['categories'] = Object.fromEntries(
-    Object.entries(INITIAL_STATE.categories).map(([key, stat]) => [
-      key,
-      { ...stat, monthly: { ...stat.monthly } },
-    ])
-  );
-  if (!raw) return next;
+  const seed = () =>
+    Object.fromEntries(
+      Object.entries(INITIAL_STATE.categories).map(([key, stat]) => [
+        key,
+        { ...stat, monthly: { ...stat.monthly, monthId: thisMonth } },
+      ])
+    ) as AppState['categories'];
+
+  if (!raw || Object.keys(raw).length === 0) return seed();
+
+  const next: AppState['categories'] = {};
 
   for (const [oldKey, stat] of Object.entries(raw)) {
     if (!stat) continue;
     const key = mapCategory(oldKey);
     const monthly = stat.monthly ?? { monthId: thisMonth, xp: 0, targetXp: 300 };
-    if (next[key] && key !== oldKey) {
+    if (next[key]) {
       if (monthly.xp && monthly.monthId === thisMonth) {
-        // An old category key keeps its XP this month in the category that replaced it.
         next[key] = {
           ...next[key],
           monthly: { ...next[key].monthly, xp: next[key].monthly.xp + monthly.xp },
@@ -105,7 +100,7 @@ function normalizeCategories(
       }
       continue;
     }
-    const base = next[key];
+    const base = INITIAL_STATE.categories[key];
     next[key] = {
       key,
       label: stat.label || base?.label || key,
@@ -117,6 +112,8 @@ function normalizeCategories(
       },
     };
   }
+
+  if (Object.keys(next).length === 0) return seed();
 
   // Every category gets one colour from the pool. A deleted colour is free again.
   const used = new Set<string>();
@@ -162,7 +159,7 @@ function rollMonth(prev: AppState): AppState {
         ...prev.player.monthlyTarget,
         monthId: thisMonth,
         confirmed: false,
-        label: rollLabel(prev.player.monthlyTarget.label),
+        label: rollMonthLabel(prev.player.monthlyTarget.label),
         current: 0,
       },
     },
@@ -283,7 +280,7 @@ function hydrateState(parsed: Partial<AppState> | null | undefined): AppState {
           return {
             ...base,
             monthId: thisMonth,
-            label: changed ? rollLabel(base.label) : base.label,
+            label: changed ? rollMonthLabel(base.label) : base.label,
             current: changed ? 0 : base.current,
             confirmed: changed ? false : (saved?.confirmed ?? true),
           };
@@ -514,6 +511,34 @@ export function useAppState(options: UseAppStateOptions = {}) {
 
   const remoteLoaded = useRef(false);
   const lastActivityTouchAt = useRef(0);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  const enqueueDbSave = (nextState: AppState) => {
+    const client = supabase;
+    if (!client || !userId || !remoteLoaded.current) return Promise.resolve();
+    const task = writeQueueRef.current
+      .catch(() => {})
+      .then(async () => {
+        const now = Date.now();
+        if (now - lastActivityTouchAt.current > 60_000) {
+          lastActivityTouchAt.current = now;
+          await client.rpc('touch_user_activity');
+        }
+        const { error } = await client
+          .from('app_states')
+          .upsert(
+            { user_id: userId, state: nextState, updated_at: new Date().toISOString() },
+            { onConflict: 'user_id' }
+          );
+        if (error) {
+          console.error('Failed to persist state to Supabase:', error.message);
+        }
+      });
+    writeQueueRef.current = task;
+    return task;
+  };
 
   // Load persisted state from Supabase for the signed-in user, migrating any existing localStorage data once.
   useEffect(() => {
@@ -618,28 +643,14 @@ export function useAppState(options: UseAppStateOptions = {}) {
 
     if (!userId || !remoteLoaded.current) return;
 
-    const persistNow = () => {
-      const now = Date.now();
-      if (now - lastActivityTouchAt.current > 60_000) {
-        lastActivityTouchAt.current = now;
-        void client.rpc('touch_user_activity');
-      }
-      return client
-        .from('app_states')
-        .upsert(
-          { user_id: userId, state, updated_at: new Date().toISOString() },
-          { onConflict: 'user_id' }
-        );
-    };
-
     const timer = window.setTimeout(() => {
-      void persistNow();
+      void enqueueDbSave(state);
     }, 500);
 
     const handleVisibilityOrHide = () => {
       if (document.visibilityState === 'hidden') {
         window.clearTimeout(timer);
-        void persistNow();
+        void enqueueDbSave(stateRef.current);
       }
     };
 
@@ -652,6 +663,21 @@ export function useAppState(options: UseAppStateOptions = {}) {
       document.removeEventListener('visibilitychange', handleVisibilityOrHide);
     };
   }, [state, userId]);
+
+  // Roll over to the new month if the calendar month changes while the app is open.
+  useEffect(() => {
+    if (!remoteReady) return;
+    const syncMonth = () => {
+      setState((prev) => rollMonth(prev));
+    };
+    syncMonth();
+    const timer = window.setInterval(syncMonth, 60_000);
+    window.addEventListener('focus', syncMonth);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', syncMonth);
+    };
+  }, [remoteReady]);
 
   // Settle overdue level-downs and write the finished days into the heat log (offline/local mode).
   useEffect(() => {
@@ -1417,39 +1443,30 @@ export function useAppState(options: UseAppStateOptions = {}) {
     }));
   };
 
-  const flushStateToDb = (nextState: AppState) => {
-    const client = supabase;
-    if (!client || !userId || !remoteLoaded.current) return;
-    void client
-      .from('app_states')
-      .upsert(
-        { user_id: userId, state: nextState, updated_at: new Date().toISOString() },
-        { onConflict: 'user_id' }
-      );
-  };
+  const flushPendingSave = () => enqueueDbSave(stateRef.current);
 
   const updateMonthlyTarget = (
     monthlyTarget: Omit<PlayerProfile['monthlyTarget'], 'monthId' | 'confirmed'>
   ) => {
-    sfx.click(state.rules.soundEnabled);
-    setState((prev) => {
-      const next: AppState = {
-        ...prev,
-        player: {
-          ...prev.player,
-          monthlyTarget: {
-            ...monthlyTarget,
-            monthId: monthKey(),
-            confirmed: true,
-            label: monthlyTarget.label.trim() || 'Monthly Target',
-            target: Math.max(1, monthlyTarget.target),
-            current: Math.max(0, monthlyTarget.current),
-          },
+    sfx.click(stateRef.current.rules.soundEnabled);
+    const prev = stateRef.current;
+    const next: AppState = {
+      ...prev,
+      player: {
+        ...prev.player,
+        monthlyTarget: {
+          ...monthlyTarget,
+          monthId: monthKey(),
+          confirmed: true,
+          label: monthlyTarget.label.trim() || `${monthName()} Target`,
+          target: Math.max(1, monthlyTarget.target),
+          current: Math.max(0, monthlyTarget.current),
         },
-      };
-      flushStateToDb(next);
-      return next;
-    });
+      },
+    };
+    stateRef.current = next;
+    setState(next);
+    void enqueueDbSave(next);
   };
 
   /** Adds a new category. Every place that lists categories reads state.categories. */
@@ -1541,19 +1558,19 @@ export function useAppState(options: UseAppStateOptions = {}) {
   };
 
   const saveInitialCategories = (nextCategories: AppState['categories']) => {
-    sfx.claim(state.rules.soundEnabled);
-    setState((prev) => {
-      const next: AppState = {
-        ...prev,
-        categories: nextCategories,
-        player: {
-          ...prev.player,
-          categoriesConfirmed: true,
-        },
-      };
-      flushStateToDb(next);
-      return next;
-    });
+    sfx.claim(stateRef.current.rules.soundEnabled);
+    const prev = stateRef.current;
+    const next: AppState = {
+      ...prev,
+      categories: nextCategories,
+      player: {
+        ...prev.player,
+        categoriesConfirmed: true,
+      },
+    };
+    stateRef.current = next;
+    setState(next);
+    void enqueueDbSave(next);
   };
 
   const updateAvatar = (dataUrl: string | undefined) => {
@@ -1595,6 +1612,7 @@ export function useAppState(options: UseAppStateOptions = {}) {
     state,
     dbLoading,
     remoteReady,
+    flushPendingSave,
     reviewDays,
     decay,
     rewardDrop,

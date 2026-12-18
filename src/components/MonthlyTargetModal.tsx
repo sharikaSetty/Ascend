@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Calendar, Target } from 'lucide-react';
 import { PlayerProfile } from '../types';
+import { monthKey, monthName, rollMonthLabel } from '../utils/quest';
 
 interface MonthlyTargetModalProps {
   open: boolean;
@@ -30,20 +31,24 @@ export function MonthlyTargetModal({
 
   useEffect(() => {
     if (!open) return;
-    setLabel(previous.label);
+    const isNewMonth = previous.monthId !== monthKey();
+    setLabel(isNewMonth ? rollMonthLabel(previous.label) : previous.label);
     setTarget(String(previous.target));
     setUnit(previous.unit);
-  }, [open, previous.label, previous.target, previous.unit]);
+  }, [open, previous.label, previous.monthId, previous.target, previous.unit]);
 
+  const currentMonthName = monthName();
   const monthLabel = new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' });
   const value = Number(target);
   const valid = Number.isFinite(value) && value > 0;
 
   const save = (openCategories: boolean) => {
     if (!valid) return;
+    const fallbackLabel =
+      previous.monthId !== monthKey() ? rollMonthLabel(previous.label) : previous.label;
     onSave({
       ...previous,
-      label: label.trim() || previous.label,
+      label: label.trim() || fallbackLabel,
       target: Math.max(1, value),
       unit,
       current: 0,
@@ -103,7 +108,7 @@ export function MonthlyTargetModal({
                 type="text"
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
-                placeholder="e.g., January Target"
+                placeholder={`e.g., ${currentMonthName} Target`}
               />
             </label>
 
