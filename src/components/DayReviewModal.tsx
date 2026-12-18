@@ -41,14 +41,14 @@ function parseDate(iso: string) {
 
 /**
  * Review popup for past days with no mark.
- * Marks are kept as drafts locally. Marked blocks stay in place, greyed out,
- * and can be clicked again to edit. Nothing is saved until every day is
- * marked and the player confirms.
+ * Click one or more day blocks to select them. Pick a status to mark every
+ * selected block at once. Options always reset after a mark or when the
+ * selection changes. Nothing is saved until the player confirms.
  */
 export function DayReviewModal({ dates, onSubmit }: DayReviewModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState<string[]>([]);
-  const [choice, setChoice] = useState<DayReviewAnswer | null>(null);
+  const [busyOpen, setBusyOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [marks, setMarks] = useState<Record<string, DraftMark>>({});
 
@@ -64,7 +64,7 @@ export function DayReviewModal({ dates, onSubmit }: DayReviewModalProps) {
     if (dates.length === 0) {
       setMarks({});
       setSelected([]);
-      setChoice(null);
+      setBusyOpen(false);
       setReason('');
     }
   }, [dates]);
@@ -72,45 +72,50 @@ export function DayReviewModal({ dates, onSubmit }: DayReviewModalProps) {
   const markedCount = dates.filter((date) => marks[date]).length;
   const allMarked = dates.length > 0 && markedCount === dates.length;
   const allSelected = dates.length > 0 && selected.length === dates.length;
-  const canApply =
-    selected.length > 0 &&
-    choice !== null &&
-    (choice !== 'busy' || reason.trim().length > 0);
+
+  const resetOptions = () => {
+    setBusyOpen(false);
+    setReason('');
+  };
 
   const toggle = (date: string) => {
+    resetOptions();
     if (selected.includes(date)) {
       setSelected(selected.filter((item) => item !== date));
       return;
     }
-    const next = [...selected, date];
-    setSelected(next);
-    // Clicking a marked day lets you edit it: show its current mark.
-    const draft = marks[date];
-    if (next.length === 1 && draft) {
-      setChoice(draft.answer);
-      setReason(draft.reason ?? '');
-    }
+    setSelected([...selected, date]);
   };
 
   const toggleAll = () => {
+    resetOptions();
     setSelected(allSelected ? [] : [...dates]);
   };
 
-  const applyMarks = () => {
-    if (!canApply || !choice) return;
+  const markSelected = (answer: DayReviewAnswer, note?: string) => {
+    if (selected.length === 0) return;
+    if (answer === 'busy' && !note?.trim()) return;
     setMarks((prev) => {
       const next = { ...prev };
       for (const date of selected) {
         next[date] = {
-          answer: choice,
-          reason: choice === 'busy' ? reason.trim() : undefined,
+          answer,
+          reason: answer === 'busy' ? note?.trim() : undefined,
         };
       }
       return next;
     });
     setSelected([]);
-    setChoice(null);
-    setReason('');
+    resetOptions();
+  };
+
+  const chooseOption = (answer: DayReviewAnswer) => {
+    if (selected.length === 0) return;
+    if (answer === 'busy') {
+      setBusyOpen(true);
+      return;
+    }
+    markSelected(answer);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -143,13 +148,13 @@ export function DayReviewModal({ dates, onSubmit }: DayReviewModalProps) {
             <p className="muted" style={{ fontSize: '0.82rem' }}>
               {isSingle
                 ? `${dates[0]} has no satisfied or busy mark. Pick one option.`
-                : `${dates.length} days have no mark. Select one or more days and apply a status. Click a grey day again to edit it. Confirm to save all days.`}
+                : `${dates.length} days have no mark. Click one or more days to select them, then pick a status to mark all selected days. Click a grey day again to edit it. Confirm to save all days.`}
             </p>
           </div>
 
           <div className="day-review-days-head">
             <span className="muted" style={{ fontSize: '0.74rem' }}>
-              Marked {markedCount}/{dates.length}
+              Marked {markedCount}/{dates.length} · Selected {selected.length}
             </span>
             <button
               type="button"
@@ -186,54 +191,55 @@ export function DayReviewModal({ dates, onSubmit }: DayReviewModalProps) {
             })}
           </div>
 
-          <div className="day-review-options" role="radiogroup" aria-label="Day status">
-            {OPTIONS.map((option) => {
-              const isSelected = choice === option.key;
-              return (
-                <button
-                  key={option.key}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  className={`day-review-option ${isSelected ? 'is-selected' : ''}`}
-                  onClick={() => setChoice(option.key)}
-                >
-                  <strong>{option.label}</strong>
-                  <small>{option.hint}</small>
-                </button>
-              );
-            })}
+          <div className="day-review-options" role="group" aria-label="Day status">
+            {OPTIONS.map((option) => (
+              <button
+                key={option.key}
+                type="button"
+                className="day-review-option"
+                disabled={selected.length === 0}
+                onClick={() => chooseOption(option.key)}
+              >
+                <strong>{option.label}</strong>
+                <small>{option.hint}</small>
+              </button>
+            ))}
           </div>
 
-          {choice === 'busy' && (
-            <input
-              type="text"
-              required
-              autoFocus
-              placeholder="What kept you busy?"
-              aria-label="Busy day reason"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  applyMarks();
-                }
-              }}
-            />
+          {busyOpen && (
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <input
+                type="text"
+                autoFocus
+                style={{ flex: 1, minWidth: 0 }}
+                placeholder="What kept you busy?"
+                aria-label="Busy day reason"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    markSelected('busy', reason);
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={!reason.trim() || selected.length === 0}
+                onClick={() => markSelected('busy', reason)}
+              >
+                Mark busy
+              </button>
+            </div>
           )}
 
           <div className="day-review-actions">
             {selected.length === 0 && !allMarked && (
               <span className="muted" style={{ fontSize: '0.76rem', marginInlineEnd: 'auto' }}>
-                Select at least one day.
+                Select one or more days, then pick a status.
               </span>
             )}
-            <button type="button" className="btn-secondary" disabled={!canApply} onClick={applyMarks}>
-              {selected.length === 0
-                ? 'Apply mark'
-                : `Apply to ${selected.length} ${selected.length === 1 ? 'day' : 'days'}`}
-            </button>
             <button type="submit" className="btn-primary" disabled={!allMarked}>
               Confirm &amp; Submit
             </button>

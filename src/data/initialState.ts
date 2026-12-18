@@ -8,7 +8,7 @@ export const DIFFICULTY_REWARDS: Record<Difficulty, { xp: number; coins: number;
   E: { xp: 60, coins: 55, label: 'Epic' },
 };
 
-export const STORAGE_KEY = 'ascend_solo_rpg_v2';
+export const STORAGE_KEY = 'ascend_solo_rpg_v3';
 
 export const INITIAL_STATE: AppState = {
   player: {
@@ -20,14 +20,12 @@ export const INITIAL_STATE: AppState = {
     coinsThisMonth: { monthId: monthKey(), earned: 0 },
     streak: 12,
     streakAtRisk: false,
-    tasksToday: 2,
     focusMinutesToday: 50,
     firstQuestBonusClaimed: false,
     satisfiedStreak: 3,
     cheatDaysAvailable: 0,
-    cheatDaysUsed: 0,
+    cheatDaysUsed: { monthId: monthKey(), count: 0 },
     lastActiveDate: todayIso(),
-    lastReviewDate: todayIso(),
     levelDowns: 0,
     overallGoal: {
       title: 'S-Rank Mastery Sprint — Ship Portfolio & Top 1% Discipline',
@@ -37,7 +35,9 @@ export const INITIAL_STATE: AppState = {
       targetMilestones: 20,
     },
     monthlyTarget: {
-      label: 'December Target',
+      monthId: monthKey(),
+      confirmed: true,
+      label: `${new Date().toLocaleString('en-US', { month: 'long' })} Target`,
       current: 1240,
       target: 1600,
       unit: 'XP',
@@ -345,39 +345,6 @@ export const INITIAL_STATE: AppState = {
       renewal: 'levelDown',
     },
   ],
-  activities: [
-    {
-      id: 'a-1',
-      title: 'Morning cold plunge & breathwork',
-      subtitle: 'Fitness · Small Quest cleared',
-      relativeTime: '2h ago',
-      kind: 'quest',
-      xpDelta: 15,
-    },
-    {
-      id: 'a-2',
-      title: 'Focus Arena — 50m Deep Work',
-      subtitle: 'Finish ML assignment · Full completion bonus',
-      relativeTime: '4h ago',
-      kind: 'focus',
-      xpDelta: 45,
-    },
-    {
-      id: 'a-3',
-      title: 'Claimed: Specialty coffee ritual',
-      subtitle: 'Reward Vault · COMMON tier cashed in',
-      relativeTime: 'Yesterday',
-      kind: 'reward',
-    },
-    {
-      id: 'a-4',
-      title: 'Satisfied day check-in',
-      subtitle: 'Cognitive · day counted as valid',
-      relativeTime: 'Yesterday',
-      kind: 'checkin',
-      xpDelta: 15,
-    },
-  ],
   xpLog: [
     {
       id: 'xl-1',
@@ -412,14 +379,13 @@ export const INITIAL_STATE: AppState = {
   vault: {
     money: 1200,
     spent: [],
-    bigRewards: [],
     claimedKeys: ['badge:streak-7'],
   },
   busyDays: [],
   busyReasons: {},
   dayMarks: {},
-  // Demo history for the heatmap. The last three days stay open, so the real
-  // activity of those days replaces the seed when the app opens.
+  // Demo history for the heatmap. The last four days have no mark, so the day
+  // review popup opens with four unmarked days to test multi-select.
   heatLog: [
     1, 2, 0, 3, 2, 1, 2,
     2, 3, 4, 2, 1, 0, 2,
@@ -435,22 +401,14 @@ export const INITIAL_STATE: AppState = {
     3, 4, 4, 3, 4, 3, 4,
   ].map((activity, idx, all) => {
     const daysAgo = all.length - idx;
+    const unmarked = daysAgo <= 4;
     return {
       date: dateKeyWithOffset(daysAgo),
-      activity,
-      mark: activity > 0 ? ('satisfied' as const) : ('missed' as const),
-      locked: daysAgo > 3,
+      activity: unmarked ? 0 : activity,
+      mark: !unmarked && activity > 0 ? ('satisfied' as const) : ('missed' as const),
+      locked: daysAgo > 4,
     };
   }),
-  weeklyProgress: [
-    { day: 'M', tasks: 4, focusMin: 75 },
-    { day: 'T', tasks: 3, focusMin: 90 },
-    { day: 'W', tasks: 5, focusMin: 110 },
-    { day: 'T', tasks: 2, focusMin: 50 },
-    { day: 'F', tasks: 4, focusMin: 100 },
-    { day: 'S', tasks: 3, focusMin: 85 },
-    { day: 'S', tasks: 2, focusMin: 70 },
-  ],
   months: [
     {
       id: '2026-06',
@@ -461,6 +419,7 @@ export const INITIAL_STATE: AppState = {
       activeDays: 16,
       gymSessions: 6,
       longestFocusMin: 75,
+      cheatDaysUsed: 1,
       weeklyQuests: [10, 13, 12, 13],
     },
     {
@@ -472,6 +431,7 @@ export const INITIAL_STATE: AppState = {
       activeDays: 18,
       gymSessions: 7,
       longestFocusMin: 85,
+      cheatDaysUsed: 2,
       weeklyQuests: [12, 14, 15, 14],
     },
     {
@@ -483,6 +443,7 @@ export const INITIAL_STATE: AppState = {
       activeDays: 19,
       gymSessions: 8,
       longestFocusMin: 90,
+      cheatDaysUsed: 2,
       weeklyQuests: [14, 15, 16, 16],
     },
     {
@@ -494,6 +455,7 @@ export const INITIAL_STATE: AppState = {
       activeDays: 20,
       gymSessions: 9,
       longestFocusMin: 95,
+      cheatDaysUsed: 3,
       weeklyQuests: [15, 16, 17, 16],
     },
     {
@@ -505,6 +467,7 @@ export const INITIAL_STATE: AppState = {
       activeDays: 21,
       gymSessions: 10,
       longestFocusMin: 100,
+      cheatDaysUsed: 3,
       weeklyQuests: [16, 17, 19, 17],
     },
     {
@@ -516,12 +479,11 @@ export const INITIAL_STATE: AppState = {
       activeDays: 24,
       gymSessions: 8,
       longestFocusMin: 130,
+      cheatDaysUsed: 4,
       weeklyQuests: [18, 21, 24, 19],
     },
   ],
   rules: {
-    streakFreezesPerMonth: 0,
-    streakFreezesLeft: 0,
     soundEnabled: true,
   },
   records: {

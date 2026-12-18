@@ -16,15 +16,12 @@ select {
   cursor: pointer;
 }
 
-select option,
-select optgroup {
+select option, select optgroup {
   background-color: var(--surface-raised);
   color: var(--text);
 }
 
-select option:checked,
-select option:hover,
-select option:focus {
+select option:checked, select option:hover, select option:focus {
   background-color: color-mix(in srgb, var(--primary) 46%, var(--surface-raised));
   color: var(--text);
 }
@@ -229,20 +226,6 @@ body::after {
   transition: inline-size var(--dur-slow) var(--ease-out);
 }
 
-.cheat-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.cheat-form {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .cheat-action-slot {
   min-block-size: 38px;
   display: flex;
@@ -306,50 +289,6 @@ body::after {
   color: var(--text);
 }
 
-.cheat-form-row {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.cheat-form-row select {
-  flex: 0 1 130px;
-}
-
-.cheat-form-row input {
-  flex: 1 1 140px;
-}
-
-.cheat-busy {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-block-start: 10px;
-  border-block-start: 1px dashed color-mix(in srgb, var(--accent) 26%, transparent);
-}
-
-.cheat-busy-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 0.68rem;
-  letter-spacing: 0.08em;
-  color: var(--accent);
-}
-
-.cheat-busy-head .muted {
-  font-size: 0.68rem;
-  letter-spacing: 0.02em;
-}
-
-.cheat-busy-hint {
-  font-size: 0.66rem;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
-}
-
 .hub-note {
   font-size: 0.68rem;
   letter-spacing: 0.1em;
@@ -404,17 +343,6 @@ body::after {
   color: var(--text-muted);
 }
 
-.task-circle-info {
-  flex: 0 1 auto;
-  min-inline-size: 0;
-}
-
-.task-circle-count {
-  font-size: 0.8rem;
-  color: var(--secondary);
-  margin-block: 4px 6px;
-}
-
 /* ---------------------------------------------------------------------------
    HUD QUEST TILES: one tint per life category, sparkline and meter
    --------------------------------------------------------------------------- */
@@ -449,8 +377,7 @@ body::after {
     box-shadow var(--dur-med) ease;
 }
 
-.quest-tile::before,
-.quest-tile::after {
+.quest-tile::before, .quest-tile::after {
   content: '';
   position: absolute;
   inline-size: 14px;
@@ -563,12 +490,6 @@ body::after {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.tile-motivation {
-  font-size: 0.72rem;
-  font-style: italic;
-  color: color-mix(in srgb, var(--text) 68%, transparent);
 }
 
 .tile-pct {
@@ -697,8 +618,7 @@ body::after {
   margin-block-start: 0;
 }
 
-.tile-foot-left,
-.tile-foot-right {
+.tile-foot-left, .tile-foot-right {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -1035,8 +955,7 @@ body::after {
   }
 }
 
-.focus-custom label,
-.focus-field {
+.focus-custom label, .focus-field {
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -1113,41 +1032,6 @@ body::after {
   color: var(--secondary);
 }
 
-.scene-desc {
-  margin-block-start: 10px;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  border-inline-start: 2px solid var(--secondary);
-  background: color-mix(in srgb, var(--secondary) 5%, var(--surface-raised));
-  font-size: 0.8rem;
-  color: var(--text-muted);
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.scene-desc-head {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
-  color: var(--secondary);
-}
-
-.scene-desc-head strong {
-  font-family: var(--font-display);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text);
-}
-
-.scene-desc-head .mono {
-  margin-inline-start: auto;
-  font-size: 0.68rem;
-  color: var(--text-muted);
-}
-
 .focus-launch-bar {
   display: flex;
   align-items: center;
@@ -1160,31 +1044,6 @@ body::after {
   background: linear-gradient(180deg, var(--accent-soft), transparent);
 }
 
-.currency-block {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 11px 12px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--surface-raised);
-  font-size: 0.8rem;
-  color: var(--text-muted);
-}
-
-.currency-block .pill {
-  align-self: flex-start;
-}
-
-.currency-block ul {
-  margin: 0;
-  padding-inline-start: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 0.76rem;
-}
-
 .focus-running {
   display: flex;
   flex-direction: column;
@@ -1194,8 +1053,7 @@ body::after {
   padding-block: var(--space-6);
 }
 
-.focus-running-head,
-.focus-actions {
+.focus-running-head, .focus-actions {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1301,8 +1159,7 @@ body::after {
   font-weight: 700;
 }
 
-.settle-subtasks,
-.settle-productivity {
+.settle-subtasks, .settle-productivity {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1416,10 +1273,6 @@ body::after {
   color: color-mix(in srgb, var(--success) 80%, var(--text));
 }
 
-.metric-tile .metric-delta.is-neg {
-  color: color-mix(in srgb, var(--danger) 80%, var(--text));
-}
-
 .metric-blue {
   --metric-tint: var(--hud-blue);
   --metric-deep: var(--hud-blue-deep);
@@ -1509,36 +1362,12 @@ body::after {
   font-size: 0.76rem;
 }
 
-.scene-desc {
-  font-size: 0.86rem;
-  line-height: 1.5;
-}
-
-.scene-desc-head strong {
-  font-size: 0.95rem;
-}
-
 .focus-label {
   font-size: 0.8rem;
 }
 
-.focus-custom label,
-.focus-field {
+.focus-custom label, .focus-field {
   font-size: 0.84rem;
-}
-
-.currency-block {
-  font-size: 0.86rem;
-  line-height: 1.45;
-}
-
-.currency-block ul {
-  font-size: 0.82rem;
-  gap: 5px;
-}
-
-.currency-block p {
-  margin: 0;
 }
 
 .focus-quote {

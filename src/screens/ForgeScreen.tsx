@@ -119,8 +119,9 @@ function DeleteCategoryDialog({
 interface ForgeScreenProps {
   state: AppState;
   onUpdateForgeRule: (rule: ForgeRule) => void;
-  onAddForgeRule: (rule: Omit<ForgeRule, 'id'>) => void;
-  onUpdateMonthlyTarget: (monthlyTarget: PlayerProfile['monthlyTarget']) => void;
+  onUpdateMonthlyTarget: (
+    monthlyTarget: Omit<PlayerProfile['monthlyTarget'], 'monthId' | 'confirmed'>
+  ) => void;
   onSetCategoryTarget: (key: CategoryKey, targetXp: number) => void;
   onAddCategory: (label: string, targetXp: number) => void;
   onDeleteCategory: (key: CategoryKey) => void;
@@ -131,7 +132,6 @@ interface ForgeScreenProps {
 export function ForgeScreen({
   state,
   onUpdateForgeRule,
-  onAddForgeRule,
   onUpdateMonthlyTarget,
   onSetCategoryTarget,
   onAddCategory,
@@ -139,8 +139,6 @@ export function ForgeScreen({
   focusCategoryTargets = false,
 }: ForgeScreenProps) {
   const targetsRef = useRef<HTMLElement>(null);
-  const [newRewardTrigger, setNewRewardTrigger] = useState('');
-  const [newReward, setNewReward] = useState('');
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategoryTarget, setNewCategoryTarget] = useState(300);
   const [pendingDelete, setPendingDelete] = useState<{ key: CategoryKey; label: string } | null>(
@@ -156,13 +154,6 @@ export function ForgeScreen({
   const [monthSaved, setMonthSaved] = useState(false);
 
   const triggerOptions = forgeTriggerOptions(state.badges);
-  const availableTriggers = triggerOptions.filter(
-    (option) => !state.forgeRules.some((rule) => rule.triggerId === option.id)
-  );
-  const selectedNewTrigger =
-    availableTriggers.find((option) => option.id === newRewardTrigger)?.id ??
-    availableTriggers[0]?.id ??
-    '';
 
   useEffect(() => {
     if (!focusCategoryTargets) return;
@@ -172,17 +163,6 @@ export function ForgeScreen({
     const input = el.querySelector('input');
     window.setTimeout(() => input?.focus(), 250);
   }, [focusCategoryTargets]);
-
-  const handleAddRule = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedNewTrigger || !newReward.trim()) return;
-    onAddForgeRule({
-      triggerId: selectedNewTrigger,
-      rewardTitle: newReward.trim(),
-    });
-    setNewRewardTrigger('');
-    setNewReward('');
-  };
 
   const handleDeleteCategory = (key: CategoryKey, label: string) => {
     setPendingDelete({ key, label });
@@ -386,45 +366,6 @@ export function ForgeScreen({
               </div>
             ))}
           </div>
-
-          {/* Add reward rule with trigger dropdown */}
-          <form
-            onSubmit={handleAddRule}
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '8px',
-              marginBlockStart: '16px',
-              alignItems: 'center',
-            }}
-          >
-            <select
-              aria-label="Trigger for new reward"
-              value={selectedNewTrigger}
-              onChange={(e) => setNewRewardTrigger(e.target.value)}
-              disabled={availableTriggers.length === 0}
-              style={{ flex: '1 1 160px' }}
-            >
-              {availableTriggers.length === 0 && <option value="">All triggers have rewards</option>}
-              {availableTriggers.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <input
-              type="text"
-              placeholder="Reward (e.g., Boba tea)"
-              aria-label="New reward"
-              value={newReward}
-              onChange={(e) => setNewReward(e.target.value)}
-              style={{ flex: '1 1 160px' }}
-            />
-            <button type="submit" className="btn-primary" disabled={!selectedNewTrigger}>
-              <Plus size={16} aria-hidden="true" />
-              Add Reward
-            </button>
-          </form>
         </section>
 
       <DeleteCategoryDialog

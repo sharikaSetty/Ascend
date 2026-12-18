@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActivityEntry,
   AppState,
   BadgeItem,
   CategoryKey,
@@ -28,9 +27,9 @@ import {
   pickCategoryColorId,
   todayKey,
 } from '../utils/quest';
-import { dateKeyWithOffset, dayDiff, decayState, levelDownPercent, todayIso } from '../utils/decay';
+import { dateKeyWithOffset, decayState, levelDownPercent, todayIso } from '../utils/decay';
 import { badgeClaimKey, evaluateBadges } from '../utils/claims';
-import { DEFAULT_FORGE_TRIGGERS, forgeReward } from '../utils/forge';
+import { DEFAULT_FORGE_TRIGGERS } from '../utils/forge';
 import { HEAT_DAYS, settleHeatLog } from '../utils/heatLog';
 
 export interface FloatingXp {
@@ -55,16 +54,34 @@ function bumpMonthlyCoins(player: PlayerProfile, delta: number): PlayerProfile['
   return { monthId: thisMonth, earned: Math.max(0, base + delta) };
 }
 
+/** Adds cheat days to this month's total. A new month starts from 0. */
+function bumpMonthlyCheatDays(player: PlayerProfile, delta: number): PlayerProfile['cheatDaysUsed'] {
+  const thisMonth = monthKey();
+  const base = player.cheatDaysUsed?.monthId === thisMonth ? player.cheatDaysUsed.count : 0;
+  return { monthId: thisMonth, count: Math.max(0, base + delta) };
+}
+
 /** Target XP for the overall goal: sum of every quest's reward XP. */
 function overallGoalTargetXp(quests: Quest[]): number {
   const sum = quests.reduce((acc, q) => acc + (DIFFICULTY_REWARDS[q.difficulty]?.xp ?? 0), 0);
   return Math.max(1, sum);
 }
 
+/** Name of the current month, e.g. "January". */
+function monthName(date = new Date()): string {
+  return date.toLocaleString('en-US', { month: 'long' });
+}
+
+/** Replaces an auto label like "December Target" with the new month name. */
+function rollLabel(label: string): string {
+  return /^[A-Z][a-z]+ Target$/.test(label) ? `${monthName()} Target` : label;
+}
+
 /** Keeps old renamed categories and any categories the player added. */
 function normalizeCategories(
   raw: Record<string, AppState['categories'][CategoryKey]> | undefined
 ): AppState['categories'] {
+  const thisMonth = monthKey();
   const next: AppState['categories'] = Object.fromEntries(
     Object.entries(INITIAL_STATE.categories).map(([key, stat]) => [
       key,
@@ -76,9 +93,9 @@ function normalizeCategories(
   for (const [oldKey, stat] of Object.entries(raw)) {
     if (!stat) continue;
     const key = mapCategory(oldKey);
-    const monthly = stat.monthly ?? { monthId: monthKey(), xp: 0, targetXp: 300 };
+    const monthly = stat.monthly ?? { monthId: thisMonth, xp: 0, targetXp: 300 };
     if (next[key] && key !== oldKey) {
-      if (monthly.xp) {
+      if (monthly.xp && monthly.monthId === thisMonth) {
         // An old category key keeps its XP this month in the category that replaced it.
         next[key] = {
           ...next[key],
@@ -93,7 +110,7 @@ function normalizeCategories(
       label: stat.label || base?.label || key,
       color: stat.color ?? base?.color ?? defaultCategoryColorId(key),
       monthly: {
-        monthId: monthly.monthId ?? base?.monthly.monthId ?? monthKey(),
+        monthId: monthly.monthId ?? base?.monthly.monthId ?? thisMonth,
         xp: monthly.xp ?? 0,
         targetXp: monthly.targetXp ?? base?.monthly.targetXp ?? 300,
       },
@@ -112,7 +129,43 @@ function normalizeCategories(
     used.add(color);
   }
 
+  // A new month resets each category's XP. The target stays at last month's value.
+  for (const stat of Object.values(next)) {
+    if (stat.monthly.monthId !== thisMonth) {
+      stat.monthly = { ...stat.monthly, monthId: thisMonth, xp: 0 };
+    }
+  }
+
   return next;
+}
+
+/** Starts a new month: resets category XP and progress, keeps targets, asks for a new target. */
+function rollMonth(prev: AppState): AppState {
+  const thisMonth = monthKey();
+  if (prev.player.monthlyTarget.monthId === thisMonth) return prev;
+  const categories = Object.fromEntries(
+    Object.values(prev.categories).map((stat) => [
+      stat.key,
+      {
+        ...stat,
+        monthly: { ...stat.monthly, monthId: thisMonth, xp: 0 },
+      },
+    ])
+  ) as AppState['categories'];
+  return {
+    ...prev,
+    categories,
+    player: {
+      ...prev.player,
+      monthlyTarget: {
+        ...prev.player.monthlyTarget,
+        monthId: thisMonth,
+        confirmed: false,
+        label: rollLabel(prev.player.monthlyTarget.label),
+        current: 0,
+      },
+    },
+  };
 }
 
 function loadState(): AppState {
@@ -197,23 +250,39 @@ function loadState(): AppState {
       busyReasons: parsed.busyReasons ?? INITIAL_STATE.busyReasons,
       dayMarks: parsed.dayMarks ?? {},
       heatLog: parsed.heatLog ?? INITIAL_STATE.heatLog,
+      months: (parsed.months ?? INITIAL_STATE.months).map((m) => ({
+        ...m,
+        cheatDaysUsed: m.cheatDaysUsed ?? 0,
+      })),
       badges,
       forgeRules,
       vault,
       player: {
         ...INITIAL_STATE.player,
         ...(parsed.player ?? {}),
-        lastReviewDate: parsed.player?.lastReviewDate,
+        cheatDaysUsed:
+          parsed.player?.cheatDaysUsed && typeof parsed.player.cheatDaysUsed === 'object'
+            ? parsed.player.cheatDaysUsed
+            : { monthId: monthKey(), count: 0 },
         levelDowns: parsed.player?.levelDowns ?? 0,
         // An older save has no monthly counter: start it at the current balance.
         coinsThisMonth: parsed.player?.coinsThisMonth ?? {
           monthId: monthKey(),
           earned: Math.max(0, parsed.player?.coins ?? 0),
         },
-        monthlyTarget: {
-          ...INITIAL_STATE.player.monthlyTarget,
-          ...(parsed.player?.monthlyTarget ?? {}),
-        },
+        monthlyTarget: (() => {
+          const saved = parsed.player?.monthlyTarget;
+          const thisMonth = monthKey();
+          const changed = !saved || saved.monthId !== thisMonth;
+          const base = { ...INITIAL_STATE.player.monthlyTarget, ...(saved ?? {}) };
+          return {
+            ...base,
+            monthId: thisMonth,
+            label: changed ? rollLabel(base.label) : base.label,
+            current: changed ? 0 : base.current,
+            confirmed: changed ? false : (saved?.confirmed ?? true),
+          };
+        })(),
         overallGoal: {
           ...(INITIAL_STATE.player.overallGoal),
           ...(parsed.player?.overallGoal ?? {}),
@@ -226,8 +295,6 @@ function loadState(): AppState {
           const { gentleComebackMode: _gcm, dailySmallXpCap: _d, smallXpEarnedToday: _s, bonusDropChance: _b, ...rest } = (parsed.rules ?? {}) as Record<string, unknown>;
           return rest;
         })()),
-        streakFreezesPerMonth: 0,
-        streakFreezesLeft: 0,
       },
       records: {
         ...INITIAL_STATE.records,
@@ -249,6 +316,7 @@ function loadState(): AppState {
  * Run before any award, so a level-down lands before the new XP.
  */
 function applyDecay(prev: AppState): AppState {
+  prev = rollMonth(prev);
   const info = decayState(prev.player, todayIso(), prev.busyDays);
   if (info.pending <= 0) return prev;
 
@@ -283,14 +351,6 @@ function applyDecay(prev: AppState): AppState {
     });
   }
 
-  const downCount = logs.length;
-  const activity: ActivityEntry = {
-    id: `act-${Date.now()}-decay`,
-    title: `Level down ×${downCount}`,
-    subtitle: `${info.inactiveDays} inactive days · level, XP and coins reduced`,
-    relativeTime: 'Just now',
-    kind: 'decay',
-  };
   const levelBadgeKeys = new Set(
     prev.badges
       .filter((badge) => badge.renewal === 'levelDown')
@@ -326,7 +386,6 @@ function applyDecay(prev: AppState): AppState {
       claimedKeys: (prev.vault.claimedKeys ?? []).filter((key) => !levelBadgeKeys.has(key)),
     },
     xpLog: [...logs, ...prev.xpLog],
-    activities: [activity, ...prev.activities].slice(0, 18),
   };
 }
 
@@ -368,13 +427,22 @@ function restorePausedRun(s: AppState): AppState {
   };
 }
 
-/** Marks today as an active day and resets the inactive run. */
+/** Marks today as an active day, updates the daily streak and resets the inactive run. */
 function touchActivity(player: PlayerProfile): PlayerProfile {
-  if (player.lastActiveDate === todayIso() && player.levelDowns === 0) return player;
+  const today = todayIso();
+  if (player.lastActiveDate === today && player.levelDowns === 0) return player;
+  const last = player.lastActiveDate;
+  const streak =
+    last === today
+      ? player.streak
+      : last === dateKeyWithOffset(1)
+        ? player.streak + 1
+        : 1;
   return {
     ...player,
+    streak,
     pausedRun: pauseRun(player),
-    lastActiveDate: todayIso(),
+    lastActiveDate: today,
     levelDowns: 0,
     lastDecay: undefined,
   };
@@ -393,14 +461,6 @@ function autoClaimBadges(state: AppState): { next: AppState; newly: BadgeItem[] 
   if (newly.length === 0) {
     return { next: badgesChanged ? { ...state, badges } : state, newly: [] };
   }
-  const now = Date.now();
-  const activities: ActivityEntry[] = newly.map((badge, index) => ({
-    id: `act-${now}-${badge.id}-${index}`,
-    title: `Badge earned: ${badge.title}`,
-    subtitle: `Reward Vault · ${forgeReward(state.forgeRules, `badge:${badge.id}`, 'Badge reward')}`,
-    relativeTime: 'Just now',
-    kind: 'reward',
-  }));
   return {
     next: {
       ...state,
@@ -409,7 +469,6 @@ function autoClaimBadges(state: AppState): { next: AppState; newly: BadgeItem[] 
         ...state.vault,
         claimedKeys: [...(state.vault.claimedKeys ?? []), ...newly.map(badgeClaimKey)],
       },
-      activities: [...activities, ...state.activities].slice(0, 18),
     },
     newly,
   };
@@ -720,19 +779,14 @@ export function useAppState() {
       );
       leveledToResult = leveledTo;
 
-      const updatedTasksToday = prev.player.tasksToday + 1;
-      const newActivity: ActivityEntry = {
-        id: `act-${Date.now()}`,
-        title: target.title,
-        subtitle: `${prev.categories[target.category]?.label ?? target.category} · ${DIFFICULTY_REWARDS[target.difficulty].label} Quest cleared`,
-        relativeTime: 'Just now',
-        kind: 'quest',
-        xpDelta: totalXp,
-      };
+      const nowIso = new Date().toISOString();
+      const today = nowIso.slice(0, 10);
+      const questsToday =
+        prev.xpLog.filter((e) => e.kind === 'quest' && e.date.slice(0, 10) === today).length + 1;
 
       const newLog: XpLogEntry = {
         id: `xl-${Date.now()}`,
-        date: new Date().toISOString(),
+        date: nowIso,
         title: target.title,
         how: `${DIFFICULTY_REWARDS[target.difficulty].label} (${target.difficulty}) · ${prev.categories[target.category]?.label ?? target.category}${firstBonus ? ' · first quest bonus' : ''}`,
         xp: totalXp,
@@ -741,15 +795,10 @@ export function useAppState() {
         kind: 'quest',
       };
 
-      const nextWeekly = prev.weeklyProgress.map((w, i) =>
-        i === prev.weeklyProgress.length - 1 ? { ...w, tasks: w.tasks + 1 } : w
-      );
-
       const next: AppState = {
         ...prev,
         player: {
           ...nextPlayer,
-          tasksToday: updatedTasksToday,
           streakAtRisk: false,
           firstQuestBonusClaimed: true,
           overallGoal: {
@@ -770,12 +819,10 @@ export function useAppState() {
         categories: nextCategories,
 
         quests: prev.quests.map((q) => (q.id === questId ? { ...q, claimed: true } : q)),
-        activities: [newActivity, ...prev.activities].slice(0, 18),
         xpLog: [newLog, ...prev.xpLog].slice(0, 500),
-        weeklyProgress: nextWeekly,
         records: {
           ...prev.records,
-          bestDayQuests: Math.max(prev.records.bestDayQuests, updatedTasksToday),
+          bestDayQuests: Math.max(prev.records.bestDayQuests, questsToday),
         },
       };
       const granted = tryGrantProjectBigReward(next, target.projectId);
@@ -803,10 +850,7 @@ export function useAppState() {
         title: targetProject.title,
         rewardTitle: targetProject.bigReward?.title,
         note: targetProject.bigReward?.note,
-        coins:
-          targetProject.bigReward && !targetProject.bigRewardGranted
-            ? Math.round(targetProject.bigReward.coins)
-            : 0,
+        coins: targetProject.bigReward ? Math.round(targetProject.bigReward.coins) : 0,
       });
     }
   };
@@ -842,46 +886,22 @@ export function useAppState() {
       );
       leveledToResult = leveledTo;
 
-      const label = opts.isFull ? 'Complete' : 'Partial';
-      const newActivity: ActivityEntry = {
-        id: `act-${Date.now()}`,
-        title: `Focus Arena — ${opts.minutesCompleted}m ${label}`,
-        subtitle: quest
-          ? `Linked: ${quest.title}${
-              opts.isFull ? ' · no extra prize, claim the quest reward' : ''
-            }`
-          : `${opts.focusName?.trim() || 'Free deep work'}${
-              showPickedCategory ? ` · ${pickedCategoryLabel}` : ''
-            }${opts.rewardAllocated ? ` · Reward: ${opts.rewardAllocated}` : ''}`,
-        relativeTime: 'Just now',
-        kind: 'focus',
-        xpDelta: xp > 0 ? xp : undefined,
-      };
-
-      const newLogs: XpLogEntry[] =
-        xp > 0
-          ? [
-              {
-                id: `xl-${Date.now()}`,
-                date: new Date().toISOString(),
-                title: `Focus session — ${opts.minutesCompleted}m`,
-                how: `${opts.isFull ? 'Full' : 'Partial'} session${
-                  quest ? ` · linked to ${quest.title}` : ' · free focus'
-                }${showPickedCategory ? ` · ${pickedCategoryLabel}` : ''}`,
-                xp,
-                coins,
-                reward:
-                  !quest && opts.rewardAllocated?.trim() ? opts.rewardAllocated.trim() : undefined,
-                kind: 'focus',
-              },
-            ]
-          : [];
-
-      const nextWeekly = prev.weeklyProgress.map((w, i) =>
-        i === prev.weeklyProgress.length - 1
-          ? { ...w, focusMin: w.focusMin + opts.minutesCompleted }
-          : w
-      );
+      const newLogs: XpLogEntry[] = [
+        {
+          id: `xl-${Date.now()}`,
+          date: new Date().toISOString(),
+          title: `Focus session — ${opts.minutesCompleted}m`,
+          how: `${opts.isFull ? 'Full' : 'Partial'} session${
+            quest ? ` · linked to ${quest.title}` : ' · free focus'
+          }${showPickedCategory ? ` · ${pickedCategoryLabel}` : ''}`,
+          xp,
+          coins,
+          reward:
+            !quest && opts.rewardAllocated?.trim() ? opts.rewardAllocated.trim() : undefined,
+          minutes: opts.minutesCompleted,
+          kind: 'focus',
+        },
+      ];
 
       const next: AppState = {
         ...prev,
@@ -918,9 +938,7 @@ export function useAppState() {
             subtasks: q.subtasks.map((s) => (picked.has(s.id) ? { ...s, completed: true } : s)),
           };
         }),
-        activities: [newActivity, ...prev.activities].slice(0, 18),
         xpLog: [...newLogs, ...prev.xpLog].slice(0, 500),
-        weeklyProgress: nextWeekly,
         records: {
           ...prev.records,
           longestFocusMin: Math.max(prev.records.longestFocusMin, opts.minutesCompleted),
@@ -973,21 +991,11 @@ export function useAppState() {
           ...touched,
           satisfiedStreak: earnedCheat ? 0 : streak,
           cheatDaysAvailable: prev.player.cheatDaysAvailable + (earnedCheat ? 1 : 0),
+          cheatDaysUsed: earnedCheat
+            ? bumpMonthlyCheatDays(prev.player, 1)
+            : prev.player.cheatDaysUsed,
           lastSatisfiedDate: today,
-          lastReviewDate: todayIso(),
         },
-        activities: [
-          {
-            id: `act-${Date.now()}`,
-            title: `Satisfied Day ${streak}/${CHEAT_STREAK_GOAL}`,
-            subtitle: earnedCheat
-              ? 'Cheat day earned. Spend it without guilt.'
-              : 'Satisfied with today’s progress',
-            relativeTime: 'Just now',
-            kind: 'checkin' as const,
-          },
-          ...prev.activities,
-        ].slice(0, 18),
       };
       return { ...next, badges: evaluateBadges(next) };
     });
@@ -1010,12 +1018,11 @@ export function useAppState() {
           cheatDaysAvailable: earnedCheat
             ? Math.max(0, prev.player.cheatDaysAvailable - 1)
             : prev.player.cheatDaysAvailable,
+          cheatDaysUsed: earnedCheat
+            ? bumpMonthlyCheatDays(prev.player, -1)
+            : prev.player.cheatDaysUsed,
           lastSatisfiedDate: undefined,
         },
-        activities: prev.activities.filter(
-          (a) => !(a.kind === 'checkin' && a.title.startsWith('Satisfied Day'))
-        ),
-        xpLog: prev.xpLog.filter((l) => !(l.kind === 'checkin' && l.title.startsWith('Satisfied day'))),
       });
     });
   };
@@ -1043,18 +1050,6 @@ export function useAppState() {
         },
         busyDays: nextBusy,
         busyReasons: { ...prev.busyReasons, [today]: note },
-        activities: [
-          {
-            id: `act-${Date.now()}`,
-            title: 'Busy day marked',
-            subtitle: note
-              ? `Valid rest day · no XP · ${note}`
-              : 'Valid rest day · no XP, no level-down',
-            relativeTime: 'Just now',
-            kind: 'checkin' as const,
-          },
-          ...prev.activities,
-        ].slice(0, 18),
       };
     });
   };
@@ -1073,16 +1068,6 @@ export function useAppState() {
         ...prev,
         busyDays: prev.busyDays.filter((d) => d !== key),
         busyReasons: nextReasons,
-        activities: [
-          {
-            id: `act-${Date.now()}-busy-undo`,
-            title: 'Busy day removed',
-            subtitle: 'Day no longer marked busy · no XP change',
-            relativeTime: 'Just now',
-            kind: 'checkin' as const,
-          },
-          ...prev.activities,
-        ].slice(0, 18),
       });
     });
   };
@@ -1090,7 +1075,6 @@ export function useAppState() {
   /** Marks one or more unmarked past days from the review popup. */
   const answerDayReviews = (entries: { date: string; answer: DayReviewAnswer; reason?: string }[]) => {
     if (entries.length === 0) return;
-    const today = todayIso();
     sfx.click(state.rules.soundEnabled);
     setState((prev) => {
       const dayMarks = { ...(prev.dayMarks ?? {}) };
@@ -1098,8 +1082,8 @@ export function useAppState() {
       const busyReasons = { ...prev.busyReasons };
       let satisfiedStreak = prev.player.satisfiedStreak;
       let cheatDaysAvailable = prev.player.cheatDaysAvailable;
+      let cheatDaysUsed = prev.player.cheatDaysUsed;
       let lastSatisfiedDate = prev.player.lastSatisfiedDate;
-      const addedActivities: ActivityEntry[] = [];
       let markedBusy = false;
 
       // Oldest first, so satisfied days build the streak in date order.
@@ -1108,46 +1092,20 @@ export function useAppState() {
         dayMarks[entry.date] = entry.answer;
         if (entry.answer === 'satisfied') {
           satisfiedStreak += 1;
-          const earnedCheat = satisfiedStreak >= CHEAT_STREAK_GOAL;
-          if (earnedCheat) {
+          if (satisfiedStreak >= CHEAT_STREAK_GOAL) {
             satisfiedStreak = 0;
             cheatDaysAvailable += 1;
+            cheatDaysUsed = bumpMonthlyCheatDays({ ...prev.player, cheatDaysUsed }, 1);
           }
           if (!lastSatisfiedDate || entry.date > lastSatisfiedDate) {
             lastSatisfiedDate = entry.date;
           }
-          addedActivities.push({
-            id: `act-${Date.now()}-${entry.date}-review`,
-            title: `Day satisfied · ${entry.date}`,
-            subtitle: earnedCheat
-              ? 'Cheat day earned. Spend it without guilt.'
-              : 'Marked from the day review',
-            relativeTime: 'Just now',
-            kind: 'checkin' as const,
-          });
         } else if (entry.answer === 'busy') {
           markedBusy = true;
           if (!busyDays.includes(entry.date)) busyDays.push(entry.date);
-          const note = (entry.reason ?? '').trim();
-          busyReasons[entry.date] = note;
-          addedActivities.push({
-            id: `act-${Date.now()}-${entry.date}-review`,
-            title: `Day marked busy · ${entry.date}`,
-            subtitle: note
-              ? `Valid rest day · no XP · ${note}`
-              : 'Valid rest day · no XP, no level-down',
-            relativeTime: 'Just now',
-            kind: 'checkin' as const,
-          });
+          busyReasons[entry.date] = (entry.reason ?? '').trim();
         } else {
           satisfiedStreak = 0;
-          addedActivities.push({
-            id: `act-${Date.now()}-${entry.date}-review`,
-            title: `Day not satisfied · ${entry.date}`,
-            subtitle: 'Cheat-day streak restarted at 0',
-            relativeTime: 'Just now',
-            kind: 'checkin' as const,
-          });
         }
       }
 
@@ -1157,15 +1115,14 @@ export function useAppState() {
           ...prev.player,
           satisfiedStreak,
           cheatDaysAvailable,
+          cheatDaysUsed,
           lastSatisfiedDate,
-          lastReviewDate: today,
           levelDowns: markedBusy ? 0 : prev.player.levelDowns,
           lastDecay: markedBusy ? undefined : prev.player.lastDecay,
         },
         dayMarks,
         busyDays,
         busyReasons,
-        activities: [...addedActivities.reverse(), ...prev.activities].slice(0, 18),
       };
       return settleHeatLog(next);
     });
@@ -1203,16 +1160,6 @@ export function useAppState() {
             ...prev.vault.spent,
           ],
         },
-        activities: [
-          {
-            id: `act-${Date.now()}`,
-            title: `Spent ${coins} coins: ${entry.title.trim()}`,
-            subtitle: 'Vault',
-            relativeTime: 'Just now',
-            kind: 'reward' as const,
-          },
-          ...prev.activities,
-        ].slice(0, 18),
       };
     });
   };
@@ -1244,26 +1191,12 @@ export function useAppState() {
     const projectQuests = prev.quests.filter((q) => q.projectId === projectId);
     if (projectQuests.length === 0 || !projectQuests.every((q) => q.claimed)) return prev;
 
-    const big = project.bigReward && !project.bigRewardGranted ? project.bigReward : undefined;
+    const big = project.bigReward;
     const completed: AppState = {
       ...prev,
       projects: prev.projects.map((p) =>
-        p.id === projectId
-          ? { ...p, completed: true, bigRewardGranted: big ? true : p.bigRewardGranted }
-          : p
+        p.id === projectId ? { ...p, completed: true } : p
       ),
-      activities: [
-        {
-          id: `act-${Date.now()}`,
-          title: `Project complete: ${project.title}`,
-          subtitle: big
-            ? `Auto-claimed · +${Math.round(big.coins)} coins · ${big.title}`
-            : 'All quests claimed',
-          relativeTime: 'Just now',
-          kind: 'reward' as const,
-        },
-        ...prev.activities,
-      ].slice(0, 18),
     };
     if (!big) return completed;
 
@@ -1274,19 +1207,6 @@ export function useAppState() {
         ...completed.player,
         coins: completed.player.coins + coins,
         coinsThisMonth: bumpMonthlyCoins(completed.player, coins),
-      },
-      vault: {
-        ...completed.vault,
-        bigRewards: [
-          {
-            id: `br-${Date.now()}`,
-            title: big.title,
-            note: big.note,
-            coins,
-            createdAt: new Date().toISOString(),
-          },
-          ...completed.vault.bigRewards,
-        ],
       },
       xpLog: [
         {
@@ -1335,25 +1255,9 @@ export function useAppState() {
     }));
   };
 
-  const addForgeRule = (rule: Omit<ForgeRule, 'id'>) => {
-    sfx.click(state.rules.soundEnabled);
-    setState((prev) => {
-      if (!rule.triggerId || prev.forgeRules.some((r) => r.triggerId === rule.triggerId)) return prev;
-      return {
-        ...prev,
-        forgeRules: [...prev.forgeRules, { ...rule, id: `fr-${Date.now()}` }],
-      };
-    });
-  };
-
-  const updateRules = (partial: Partial<AppState['rules']>) => {
-    setState((prev) => ({
-      ...prev,
-      rules: { ...prev.rules, ...partial },
-    }));
-  };
-
-  const updateMonthlyTarget = (monthlyTarget: PlayerProfile['monthlyTarget']) => {
+  const updateMonthlyTarget = (
+    monthlyTarget: Omit<PlayerProfile['monthlyTarget'], 'monthId' | 'confirmed'>
+  ) => {
     sfx.click(state.rules.soundEnabled);
     setState((prev) => ({
       ...prev,
@@ -1361,6 +1265,8 @@ export function useAppState() {
         ...prev.player,
         monthlyTarget: {
           ...monthlyTarget,
+          monthId: monthKey(),
+          confirmed: true,
           label: monthlyTarget.label.trim() || 'Monthly Target',
           target: Math.max(1, monthlyTarget.target),
           current: Math.max(0, monthlyTarget.current),
@@ -1470,10 +1376,6 @@ export function useAppState() {
   // Inactive days are read live so warnings show without a reload.
   // A busy day counts as a valid day, so it also resets the inactive run.
   const decay = decayState(state.player, todayIso(), state.busyDays);
-  const inactiveDays = decay.inactiveDays;
-  const lastActiveDaysAgo = state.player.lastActiveDate
-    ? dayDiff(state.player.lastActiveDate, todayIso())
-    : 0;
 
   // Count the unmarked days that end at yesterday. The review popup lists them.
   const reviewDays: string[] = [];
@@ -1498,8 +1400,6 @@ export function useAppState() {
     state,
     reviewDays,
     decay,
-    inactiveDays,
-    lastActiveDaysAgo,
     rewardDrop,
     setRewardDrop,
     projectComplete,
@@ -1532,8 +1432,6 @@ export function useAppState() {
     addProject,
     deleteProject,
     updateForgeRule,
-    addForgeRule,
-    updateRules,
     updateMonthlyTarget,
     setCategoryMonthlyTarget,
     addCategory,

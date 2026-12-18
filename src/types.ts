@@ -61,8 +61,6 @@ export interface Project {
     note: string;
     coins: number;
   };
-  /** True once the big reward has been added to the Vault. */
-  bigRewardGranted?: boolean;
   /** True when every quest in this project is claimed. */
   completed?: boolean;
 }
@@ -90,15 +88,6 @@ export interface ForgeRule {
   rewardTitle: string;
 }
 
-export interface ActivityEntry {
-  id: string;
-  title: string;
-  subtitle: string;
-  relativeTime: string;
-  kind: 'quest' | 'focus' | 'reward' | 'level' | 'checkin' | 'decay';
-  xpDelta?: number;
-}
-
 /** One line in the XP log: every XP the player earned, and how. */
 export interface XpLogEntry {
   id: string;
@@ -112,6 +101,8 @@ export interface XpLogEntry {
   coins?: number;
   /** Other reward earned, as text (quest reward, focus reward, cheat day...). */
   reward?: string;
+  /** Focus minutes for a focus entry. */
+  minutes?: number;
   kind: 'quest' | 'focus' | 'checkin' | 'decay' | 'big';
 }
 
@@ -123,20 +114,10 @@ export interface SpendEntry {
   createdAt: string;
 }
 
-/** A big reward, listed with its own coin value. */
-export interface BigReward {
-  id: string;
-  title: string;
-  note: string;
-  coins: number;
-  createdAt: string;
-}
-
 export interface VaultState {
   /** Real money I have. This is the cap for money-linked rewards. */
   money: number;
   spent: SpendEntry[];
-  bigRewards: BigReward[];
   /** Badge claims for the current period, as `badge:<id>` or `badge:<id>:<month>`. */
   claimedKeys: string[];
 }
@@ -184,6 +165,7 @@ export interface MonthRecord {
   activeDays: number;
   gymSessions: number;
   longestFocusMin: number;
+  cheatDaysUsed: number;
   weeklyQuests: [number, number, number, number];
 }
 
@@ -202,8 +184,6 @@ export interface HeatDay {
 }
 
 export interface GameRules {
-  streakFreezesPerMonth: number;
-  streakFreezesLeft: number;
   soundEnabled: boolean;
 }
 
@@ -223,20 +203,22 @@ export interface PlayerProfile {
   };
   streak: number;
   streakAtRisk: boolean;
-  tasksToday: number;
   focusMinutesToday: number;
   firstQuestBonusClaimed: boolean;
   /** Consecutive days marked "satisfied" (0-4, resets when a cheat day is earned). */
   satisfiedStreak: number;
   /** Cheat days earned by long satisfied streaks and not used yet. */
   cheatDaysAvailable: number;
-  cheatDaysUsed: number;
+  /** Cheat days used in one calendar month. A new month starts at 0. */
+  cheatDaysUsed: {
+    /** Month the counter belongs to, as YYYY-MM. */
+    monthId: string;
+    count: number;
+  };
   /** ISO date (YYYY-MM-DD) of the last satisfied check-in. */
   lastSatisfiedDate?: string;
   /** ISO date (YYYY-MM-DD) of the last day with XP, focus or a subtask. */
   lastActiveDate?: string;
-  /** ISO date (YYYY-MM-DD) of the last day the next-day review popup was answered. */
-  lastReviewDate?: string;
   /** Level-downs applied since the last active day. */
   levelDowns: number;
   /** What the last level-down took. Cleared on the next active day. */
@@ -274,6 +256,10 @@ export interface PlayerProfile {
     targetMilestones: number;
   };
   monthlyTarget: {
+    /** Month the target and progress belong to, as YYYY-MM. */
+    monthId: string;
+    /** True after the player confirms the target for this month. */
+    confirmed: boolean;
     label: string;
     current: number;
     target: number;
@@ -318,7 +304,6 @@ export interface AppState {
   projects: Project[];
   forgeRules: ForgeRule[];
   badges: BadgeItem[];
-  activities: ActivityEntry[];
   xpLog: XpLogEntry[];
   vault: VaultState;
   /** ISO dates marked busy (valid day, no XP, not inactive). */
@@ -329,7 +314,6 @@ export interface AppState {
   dayMarks: Record<string, DayReviewAnswer>;
   /** Finished days for the heatmap, oldest first. Today is not in it yet. */
   heatLog: HeatDay[];
-  weeklyProgress: { day: string; tasks: number; focusMin: number }[];
   months: MonthRecord[];
   rules: GameRules;
   records: {

@@ -4,6 +4,7 @@ import { DayReviewModal } from './components/DayReviewModal';
 import { InactiveBanner } from './components/InactiveBanner';
 import { LevelDownModal } from './components/LevelDownModal';
 import { LevelUpOverlay } from './components/LevelUpOverlay';
+import { MonthlyTargetModal } from './components/MonthlyTargetModal';
 import { Navbar } from './components/Navbar';
 import { PlayerHeader } from './components/PlayerHeader';
 import { ProjectCompleteModal } from './components/ProjectCompleteModal';
@@ -18,6 +19,7 @@ import { VaultScreen } from './screens/VaultScreen';
 import { useAppState } from './state/useAppState';
 import { ScreenId } from './types';
 import { forgeReward } from './utils/forge';
+import { monthKey } from './utils/quest';
 import { sfx } from './utils/sound';
 
 export function App() {
@@ -57,7 +59,6 @@ export function App() {
     addProject,
     deleteProject,
     updateForgeRule,
-    addForgeRule,
     updateMonthlyTarget,
     setCategoryMonthlyTarget,
     addCategory,
@@ -70,6 +71,8 @@ export function App() {
     seq: 0,
   });
   const [forgeFocusTargets, setForgeFocusTargets] = useState(false);
+  const monthlyTargetOpen =
+    state.player.monthlyTarget.monthId !== monthKey() || !state.player.monthlyTarget.confirmed;
 
   const handleNavigate = (screen: ScreenId) => {
     sfx.click(state.rules.soundEnabled);
@@ -178,7 +181,6 @@ export function App() {
           <ForgeScreen
             state={state}
             onUpdateForgeRule={updateForgeRule}
-            onAddForgeRule={addForgeRule}
             onUpdateMonthlyTarget={updateMonthlyTarget}
             onSetCategoryTarget={setCategoryMonthlyTarget}
             onAddCategory={addCategory}
@@ -201,6 +203,12 @@ export function App() {
       />
 
       <DayReviewModal dates={reviewDays} onSubmit={answerDayReviews} />
+      <MonthlyTargetModal
+        open={monthlyTargetOpen}
+        previous={state.player.monthlyTarget}
+        onSave={updateMonthlyTarget}
+        onOpenCategoryTargets={handleEditCategoryTargets}
+      />
       <LevelDownModal payload={decayRecap} onClose={() => setDecayRecap(null)} />
       <LevelUpOverlay level={levelUpTo} onDismiss={() => setLevelUpTo(null)} />
       <BadgeCongratsModal

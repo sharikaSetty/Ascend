@@ -121,7 +121,7 @@ populated first run rather than an empty account.
 ## How state and persistence work
 
 `useAppState()` loads state from `localStorage` under the key
-`ascend_solo_rpg_v2`. When no saved state exists it uses `INITIAL_STATE`; when
+`ascend_solo_rpg_v3`. When no saved state exists it uses `INITIAL_STATE`; when
 saved JSON is available it merges it with defaults for selected nested
 properties. A React effect writes state back to local storage after changes.
 

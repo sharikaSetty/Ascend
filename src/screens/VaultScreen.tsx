@@ -57,7 +57,7 @@ export function VaultScreen({
   };
   const completedProjects = state.projects.filter((project) => {
     const done = project.completed || isProjectCompleted(project);
-    return done && !!project.bigReward && (project.bigRewardGranted || isProjectCompleted(project));
+    return done && !!project.bigReward;
   });
   const bigTotal = completedProjects.reduce(
     (acc, project) => acc + (project.bigReward?.coins ?? 0),
@@ -341,7 +341,7 @@ export function VaultScreen({
               return (
                 <div
                   key={project.id}
-                  className="big-reward-row"
+                  className={`big-reward-row ${expanded ? 'is-selected' : ''}`}
                   style={{
                     height: 'auto',
                     minHeight: '52px',
@@ -356,6 +356,7 @@ export function VaultScreen({
                   }
                   role="button"
                   tabIndex={0}
+                  aria-expanded={expanded}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', width: '100%' }}>
                     <div style={{ minInlineSize: 0, flex: 1 }}>

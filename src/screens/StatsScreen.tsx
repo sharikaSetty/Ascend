@@ -14,7 +14,7 @@ import { StatRadar } from '../components/StatRadar';
 import { XpBar } from '../components/XpBar';
 import { AppState } from '../types';
 import { todayIso } from '../utils/decay';
-import { getCategoryMeta } from '../utils/quest';
+import { getCategoryMeta, monthKey } from '../utils/quest';
 
 interface StatsScreenProps {
   state: AppState;
@@ -115,25 +115,40 @@ const CHART_COLORS = ['var(--primary-glow)', 'var(--secondary)', 'var(--accent)'
 
 export function StatsScreen({ state, onEditCategoryTargets }: StatsScreenProps) {
   const [tab, setTab] = useState<StatsTab>('overview');
-  const [monthAId, setMonthAId] = useState('2026-11');
-  const [monthBId, setMonthBId] = useState('2026-10');
+  const [monthAId, setMonthAId] = useState(() => state.months[state.months.length - 1]?.id ?? '');
+  const [monthBId, setMonthBId] = useState(() => state.months[state.months.length - 2]?.id ?? '');
 
   /* ------------------------------ Overview ------------------------------ */
 
-  const totalTasksWeek = state.weeklyProgress.reduce((acc, d) => acc + d.tasks, 0);
-  const totalFocusMinWeek = state.weeklyProgress.reduce((acc, d) => acc + d.focusMin, 0);
+  // Current week (Monday to Sunday) from the XP log.
+  const today = todayIso();
+  const weekStart = new Date(`${today}T00:00:00Z`);
+  weekStart.setUTCDate(weekStart.getUTCDate() - ((weekStart.getUTCDay() + 6) % 7));
+  const weekProgress = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(weekStart);
+    d.setUTCDate(weekStart.getUTCDate() + i);
+    const key = d.toISOString().slice(0, 10);
+    const entries = state.xpLog.filter((e) => e.kind !== 'decay' && e.date.slice(0, 10) === key);
+    return {
+      day: DAY_NAMES[i],
+      tasks: entries.filter((e) => e.kind === 'quest').length,
+      focusMin: entries.reduce((sum, e) => sum + (e.kind === 'focus' ? e.minutes ?? 0 : 0), 0),
+    };
+  });
+  const totalTasksWeek = weekProgress.reduce((acc, d) => acc + d.tasks, 0);
+  const totalFocusMinWeek = weekProgress.reduce((acc, d) => acc + d.focusMin, 0);
   const focusHoursStr = `${Math.floor(totalFocusMinWeek / 60)}h ${totalFocusMinWeek % 60}m`;
-  const avgFocusDay = Math.round(totalFocusMinWeek / Math.max(1, state.weeklyProgress.length));
-  const bestDayIdx = state.weeklyProgress.reduce(
+  const avgFocusDay = Math.round(totalFocusMinWeek / 7);
+  const bestDayIdx = weekProgress.reduce(
     (best, day, idx, all) => (day.focusMin > all[best].focusMin ? idx : best),
     0,
   );
-  const bestDayLabel = DAY_NAMES[bestDayIdx] ?? '—';
+  const bestDayLabel = totalFocusMinWeek > 0 ? (DAY_NAMES[bestDayIdx] ?? '—') : '—';
   const completedCount = state.quests.filter((q) => q.status === 'completed').length;
-  const unlockedBadges = state.badges.filter((badge) => badge.unlocked).length;
+  const cheatDaysUsed =
+    state.player.cheatDaysUsed?.monthId === monthKey() ? state.player.cheatDaysUsed.count : 0;
 
   // XP and activity per day of the current month, from the XP log.
-  const today = todayIso();
   const monthPrefix = today.slice(0, 7);
   const daysInMonth = new Date(
     Number(today.slice(0, 4)),
@@ -151,6 +166,32 @@ export function StatsScreen({ state, onEditCategoryTargets }: StatsScreenProps) 
   }
 
   const monthXpTotal = xpByDay.reduce((a, b) => a + b, 0);
+
+  // XP in the month before this one, for the monthly XP tile comparison.
+  const prevMonthDate = new Date(`${monthPrefix}-01T00:00:00Z`);
+  prevMonthDate.setUTCMonth(prevMonthDate.getUTCMonth() - 1);
+  const prevMonthPrefix = prevMonthDate.toISOString().slice(0, 7);
+  const prevMonthXp = state.xpLog.reduce((sum, entry) => {
+    if (entry.kind === 'decay') return sum;
+    if (!entry.date.slice(0, 7).startsWith(prevMonthPrefix)) return sum;
+    return sum + Math.max(0, entry.xp);
+  }, 0);
+  const monthXpDelta = formatPct(monthXpTotal, prevMonthXp);
+  const monthXpDeltaLabel = prevMonthXp > 0 ? `${monthXpDelta} vs last month` : 'no XP last month';
+
+  // Sparkline for the monthly XP tile: cumulative XP day by day this month.
+  const monthCumulative = xpByDay.reduce<number[]>((acc, xp) => {
+    acc.push((acc[acc.length - 1] ?? 0) + xp);
+    return acc;
+  }, []);
+  const cumulativeMax = Math.max(...monthCumulative, 1);
+  const monthXpSpark = monthCumulative
+    .map((xp, i) => {
+      const x = monthCumulative.length <= 1 ? 63 : (i / (monthCumulative.length - 1)) * 63;
+      const y = 18 - (xp / cumulativeMax) * 15;
+      return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
+    })
+    .join(' ');
 
   // One bar per week of the month: days 1-7, 8-14, and so on.
   const weekXp = Array.from({ length: Math.ceil(daysInMonth / 7) }, (_, week) =>
@@ -296,6 +337,13 @@ export function StatsScreen({ state, onEditCategoryTargets }: StatsScreenProps) 
       change: formatPct(monthA.activeDays, monthB.activeDays, ' days'),
     },
     {
+      label: 'Cheat days used',
+      a: monthA.cheatDaysUsed,
+      b: monthB.cheatDaysUsed,
+      show: (v: number) => String(v),
+      change: formatPct(monthA.cheatDaysUsed, monthB.cheatDaysUsed, ' days'),
+    },
+    {
       label: 'Fitness (S)',
       a: monthA.gymSessions,
       b: monthB.gymSessions,
@@ -369,17 +417,17 @@ export function StatsScreen({ state, onEditCategoryTargets }: StatsScreenProps) 
             />
             <MetricTile
               tone="violet"
-              label="Badges Unlocked"
-              value={`${unlockedBadges}/${state.badges.length}`}
+              label="Cheat Days Used"
+              value={cheatDaysUsed}
               spark="M1 17 L8 13 L14 16 L21 7 L28 11 L35 4 L42 12 L49 8 L56 13 L63 5"
-              delta="earned so far"
+              delta="this month"
             />
             <MetricTile
               tone="amber"
-              label="Overall XP"
-              value={state.player.overallGoal.currentXp.toLocaleString()}
-              spark="M1 18 L9 15 L16 9 L24 13 L31 6 L39 10 L46 5 L54 11 L63 7"
-              delta={`${state.player.xp}/${state.player.xpToNext} XP to Lv ${state.player.level + 1}`}
+              label="Monthly XP"
+              value={monthXpTotal.toLocaleString()}
+              spark={monthXpSpark}
+              delta={monthXpDeltaLabel}
             />
           </div>
 
@@ -897,7 +945,15 @@ export function StatsScreen({ state, onEditCategoryTargets }: StatsScreenProps) 
               </div>
             </Panel>
 
-            <Panel title="6-Month Trend (XP)">
+            <Panel
+              title="6-Month Trend (XP)"
+              note={
+                <span className="month-line-legend-item">
+                  <span className="month-line-swatch" style={{ background: 'var(--secondary)' }} />
+                  <span>Each point = total XP earned in that month</span>
+                </span>
+              }
+            >
               <svg
                 viewBox="0 0 320 130"
                 style={{ inlineSize: '100%', blockSize: 'auto' }}
@@ -915,7 +971,9 @@ export function StatsScreen({ state, onEditCategoryTargets }: StatsScreenProps) 
                 />
                 {trendPoints.map((p) => (
                   <g key={p.m.id}>
-                    <circle cx={p.x} cy={p.y} r="4.5" fill="var(--secondary)" stroke="var(--bg)" strokeWidth="2" />
+                    <circle cx={p.x} cy={p.y} r="4.5" fill="var(--secondary)" stroke="var(--bg)" strokeWidth="2">
+                      <title>{`${p.m.label}: ${p.m.xpEarned.toLocaleString()} XP`}</title>
+                    </circle>
                     <text
                       x={p.x}
                       y="122"
