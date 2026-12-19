@@ -219,7 +219,6 @@ function AuthenticatedApp({ session, onSignOut }: AuthenticatedAppProps) {
             onClaimQuestReward={claimQuestReward}
             onAddMoney={addMoney}
             onRecordSpend={recordSpend}
-            onUpdateProject={updateProject}
           />
         )}
 
