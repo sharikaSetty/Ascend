@@ -66,11 +66,6 @@ export function ProjectCompleteModal({ payload, onClose }: ProjectCompleteModalP
                 BIG REWARD · AUTO-CLAIMED
               </p>
               <p style={{ fontWeight: 700 }}>{payload.rewardTitle}</p>
-              {payload.note && (
-                <p className="muted" style={{ fontSize: '0.8rem' }}>
-                  {payload.note}
-                </p>
-              )}
               {payload.coins > 0 && (
                 <span className="pill pill-gold mono" style={{ marginBlockStart: '6px' }}>
                   <Coins size={13} aria-hidden="true" />+{payload.coins} COINS

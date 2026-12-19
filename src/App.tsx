@@ -74,6 +74,7 @@ function AuthenticatedApp({ session, onSignOut }: AuthenticatedAppProps) {
     recordSpend,
     deleteSpend,
     addProject,
+    updateProject,
     deleteProject,
     updateForgeRule,
     updateMonthlyTarget,
@@ -193,6 +194,7 @@ function AuthenticatedApp({ session, onSignOut }: AuthenticatedAppProps) {
             onToggleSubtask={toggleSubtask}
             onStartTiny={(id) => handleStartFocus(id, true)}
             onAddProject={addProject}
+            onUpdateProject={updateProject}
             onDeleteProject={deleteProject}
           />
         )}
@@ -217,6 +219,7 @@ function AuthenticatedApp({ session, onSignOut }: AuthenticatedAppProps) {
             onClaimQuestReward={claimQuestReward}
             onAddMoney={addMoney}
             onRecordSpend={recordSpend}
+            onUpdateProject={updateProject}
           />
         )}
 

@@ -58,7 +58,6 @@ export interface Project {
   /** Big reward earned when this project is finished. Decided at creation. */
   bigReward?: {
     title: string;
-    note: string;
     coins: number;
   };
   /** True when every quest in this project is claimed. */
@@ -274,7 +273,6 @@ export interface PlayerProfile {
 export interface ProjectCompletePayload {
   title: string;
   rewardTitle?: string;
-  note?: string;
   coins: number;
 }
 

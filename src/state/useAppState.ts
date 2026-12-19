@@ -238,6 +238,9 @@ function hydrateState(parsed: Partial<AppState> | null | undefined): AppState {
         return {
           ...p,
           category: mapCategory(p.category),
+          bigReward: p.bigReward
+            ? { title: p.bigReward.title, coins: p.bigReward.coins }
+            : undefined,
           completed: p.completed || allClaimed || undefined,
         };
       }),
@@ -1038,7 +1041,6 @@ export function useAppState(options: UseAppStateOptions = {}) {
       setProjectComplete({
         title: targetProject.title,
         rewardTitle: targetProject.bigReward?.title,
-        note: targetProject.bigReward?.note,
         coins: targetProject.bigReward ? Math.round(targetProject.bigReward.coins) : 0,
       });
     }
@@ -1404,7 +1406,7 @@ export function useAppState(options: UseAppStateOptions = {}) {
           how: `Project completed · ${project.title}`,
           xp: 0,
           coins,
-          reward: big.note || big.title,
+          reward: big.title,
           kind: 'big' as const,
         },
         ...completed.xpLog,
@@ -1420,6 +1422,14 @@ export function useAppState(options: UseAppStateOptions = {}) {
       createdAt: new Date().toISOString(),
     };
     setState((prev) => ({ ...prev, projects: [project, ...prev.projects] }));
+  };
+
+  const updateProject = (updated: Project) => {
+    sfx.click(state.rules.soundEnabled);
+    setState((prev) => ({
+      ...prev,
+      projects: prev.projects.map((p) => (p.id === updated.id ? updated : p)),
+    }));
   };
 
   const deleteProject = (projectId: string) => {
@@ -1645,6 +1655,7 @@ export function useAppState(options: UseAppStateOptions = {}) {
     recordSpend,
     deleteSpend,
     addProject,
+    updateProject,
     deleteProject,
     updateForgeRule,
     updateMonthlyTarget,

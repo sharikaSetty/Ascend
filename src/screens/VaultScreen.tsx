@@ -3,11 +3,12 @@ import {
   Award,
   Coins,
   Gift,
+  Pencil,
   Plus,
   TrendingUp,
   Wallet,
 } from 'lucide-react';
-import { AppState, BadgeItem } from '../types';
+import { AppState, BadgeItem, Project } from '../types';
 import { badgeIsClaimed, pendingClaims } from '../utils/claims';
 
 interface VaultScreenProps {
@@ -15,6 +16,7 @@ interface VaultScreenProps {
   onClaimQuestReward: (id: string) => void;
   onAddMoney: (amount: number) => void;
   onRecordSpend: (entry: { title: string; coins: number }) => void;
+  onUpdateProject: (project: Project) => void;
 }
 
 const SOURCE_LABEL: Record<'quest' | 'badge', string> = {
@@ -40,6 +42,7 @@ export function VaultScreen({
   onClaimQuestReward,
   onAddMoney,
   onRecordSpend,
+  onUpdateProject,
 }: VaultScreenProps) {
 
   const { vault } = state;
@@ -50,6 +53,46 @@ export function VaultScreen({
 
   const [moneyDraft, setMoneyDraft] = useState(0);
   const [expandedProject, setExpandedProject] = useState<string | null>(null);
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [editDeadline, setEditDeadline] = useState('');
+  const [editCategory, setEditCategory] = useState('');
+  const [editRewardTitle, setEditRewardTitle] = useState('');
+  const [editRewardCoins, setEditRewardCoins] = useState(0);
+
+  const openEditProject = (project: Project) => {
+    setEditingProjectId(project.id);
+    setExpandedProject(project.id);
+    setEditTitle(project.title);
+    setEditDescription(project.description);
+    setEditDeadline(project.deadline);
+    setEditCategory(project.category);
+    setEditRewardTitle(project.bigReward?.title ?? '');
+    setEditRewardCoins(project.bigReward?.coins ?? 0);
+  };
+
+  const closeEditProject = () => setEditingProjectId(null);
+
+  const handleSaveProject = (e: React.FormEvent, project: Project) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!editTitle.trim()) return;
+    onUpdateProject({
+      ...project,
+      title: editTitle.trim(),
+      description: editDescription.trim() || project.description,
+      deadline: editDeadline.trim() || project.deadline,
+      category: editCategory || project.category,
+      bigReward: editRewardTitle.trim()
+        ? {
+            title: editRewardTitle.trim(),
+            coins: Math.max(1, Math.round(editRewardCoins)),
+          }
+        : project.bigReward,
+    });
+    setEditingProjectId(null);
+  };
 
   const isProjectCompleted = (project: (typeof state.projects)[number]) => {
     const qs = state.quests.filter((q) => q.projectId === project.id);
@@ -352,7 +395,9 @@ export function VaultScreen({
                     flexDirection: 'column',
                   }}
                   onClick={() =>
-                    setExpandedProject((prev) => (prev === project.id ? null : project.id))
+                    editingProjectId === project.id
+                      ? undefined
+                      : setExpandedProject((prev) => (prev === project.id ? null : project.id))
                   }
                   role="button"
                   tabIndex={0}
@@ -365,25 +410,116 @@ export function VaultScreen({
                         {categoryLabel} · {projectQuests.length} quest{projectQuests.length === 1 ? '' : 's'}
                       </p>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', flexShrink: 0 }}>
-                      {project.bigReward && (
-                        <span className="muted" style={{ fontSize: '0.74rem' }}>
-                          {project.bigReward.title}
-                          {project.bigReward.note ? ` · ${project.bigReward.note}` : ''}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+                        {project.bigReward && (
+                          <span className="muted" style={{ fontSize: '0.74rem' }}>
+                            {project.bigReward.title}
+                          </span>
+                        )}
+                        <span className="mono" style={{ color: 'var(--accent)', fontSize: '0.82rem' }}>
+                          +{project.bigReward?.coins ?? 0} coins
                         </span>
-                      )}
-                      <span className="mono" style={{ color: 'var(--accent)', fontSize: '0.82rem' }}>
-                        +{project.bigReward?.coins ?? 0} coins
-                      </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="tile-icon-btn"
+                        aria-label={`Edit project ${project.title}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (editingProjectId === project.id) closeEditProject();
+                          else openEditProject(project);
+                        }}
+                      >
+                        <Pencil size={13} />
+                      </button>
                     </div>
                   </div>
-                  {expanded && (
+                  {expanded && editingProjectId !== project.id && (
                     <p
                       className="muted"
                       style={{ fontSize: '0.78rem', marginBlockStart: '8px', whiteSpace: 'normal' }}
                     >
                       {project.description}
                     </p>
+                  )}
+                  {expanded && editingProjectId === project.id && (
+                    <form
+                      className="project-form"
+                      style={{ width: '100%', marginBlockStart: '8px', cursor: 'default' }}
+                      onClick={(e) => e.stopPropagation()}
+                      onSubmit={(e) => handleSaveProject(e, project)}
+                    >
+                      <label>
+                        <span>Project name *</span>
+                        <input
+                          type="text"
+                          required
+                          value={editTitle}
+                          onChange={(e) => setEditTitle(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        <span>Description</span>
+                        <textarea
+                          rows={2}
+                          value={editDescription}
+                          onChange={(e) => setEditDescription(e.target.value)}
+                        />
+                      </label>
+                      <div className="project-form-grid">
+                        <label>
+                          <span>Deadline</span>
+                          <input
+                            type="text"
+                            value={editDeadline}
+                            onChange={(e) => setEditDeadline(e.target.value)}
+                          />
+                        </label>
+                        <label>
+                          <span>Category</span>
+                          <select
+                            value={state.categories[editCategory] ? editCategory : project.category}
+                            onChange={(e) => setEditCategory(e.target.value)}
+                          >
+                            {Object.values(state.categories).map((c) => (
+                              <option key={c.key} value={c.key}>
+                                {c.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                      <div className="project-form-grid">
+                        <label>
+                          <span>Big reward</span>
+                          <input
+                            type="text"
+                            value={editRewardTitle}
+                            onChange={(e) => setEditRewardTitle(e.target.value)}
+                          />
+                        </label>
+                        <label>
+                          <span>Big reward coins</span>
+                          <input
+                            type="number"
+                            min={1}
+                            value={editRewardCoins || ''}
+                            onChange={(e) =>
+                              setEditRewardCoins(Math.max(0, Number(e.target.value) || 0))
+                            }
+                          />
+                        </label>
+                      </div>
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <button type="submit" className="btn-primary">
+                          Save
+                        </button>
+                        <button type="button" className="btn-ghost" onClick={closeEditProject}>
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
                   )}
                 </div>
               );

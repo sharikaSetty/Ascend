@@ -1,4 +1,4 @@
-import { CalendarClock, ChevronRight, Plus, Trash2 } from 'lucide-react';
+import { CalendarClock, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Project, Quest } from '../types';
 import { getCategoryMeta } from '../utils/quest';
 import { Sparkline } from './Sparkline';
@@ -10,10 +10,11 @@ interface ProjectCardProps {
   active: boolean;
   onSelect: () => void;
   onAddQuest: () => void;
+  onEdit: () => void;
   onDelete: () => void;
 }
 
-export function ProjectCard({ project, categoryColor, quests, active, onSelect, onAddQuest, onDelete }: ProjectCardProps) {
+export function ProjectCard({ project, categoryColor, quests, active, onSelect, onAddQuest, onEdit, onDelete }: ProjectCardProps) {
   const meta = getCategoryMeta(project.category, categoryColor);
   const total = quests.length;
   const done = quests.filter((q) => q.claimed).length;
@@ -34,14 +35,24 @@ export function ProjectCard({ project, categoryColor, quests, active, onSelect, 
           <span className="project-mark" aria-hidden="true" />
           {meta.label}
         </span>
-        <button
-          type="button"
-          className="tile-icon-btn is-danger"
-          onClick={onDelete}
-          aria-label={`Delete project ${project.title}`}
-        >
-          <Trash2 size={13} />
-        </button>
+        <div style={{ display: 'flex', gap: '4px' }}>
+          <button
+            type="button"
+            className="tile-icon-btn"
+            onClick={onEdit}
+            aria-label={`Edit project ${project.title}`}
+          >
+            <Pencil size={13} />
+          </button>
+          <button
+            type="button"
+            className="tile-icon-btn is-danger"
+            onClick={onDelete}
+            aria-label={`Delete project ${project.title}`}
+          >
+            <Trash2 size={13} />
+          </button>
+        </div>
       </div>
 
       <h3 className="project-title">{project.title}</h3>

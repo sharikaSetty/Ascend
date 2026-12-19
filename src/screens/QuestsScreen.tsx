@@ -23,6 +23,7 @@ interface QuestsScreenProps {
   onToggleSubtask: (questId: string, subtaskId: string) => void;
   onStartTiny: (questId: string) => void;
   onAddProject: (p: Omit<Project, 'id' | 'createdAt'>) => void;
+  onUpdateProject: (p: Project) => void;
   onDeleteProject: (id: string) => void;
 }
 
@@ -39,6 +40,7 @@ export function QuestsScreen({
   onToggleSubtask,
   onStartTiny,
   onAddProject,
+  onUpdateProject,
   onDeleteProject,
 }: QuestsScreenProps) {
   const [view, setView] = useState<'quests' | 'projects'>('quests');
@@ -55,12 +57,12 @@ export function QuestsScreen({
   const [presetProjectId, setPresetProjectId] = useState<string | undefined>(undefined);
 
   const [projectFormOpen, setProjectFormOpen] = useState(false);
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [projectTitle, setProjectTitle] = useState('');
   const [projectDesc, setProjectDesc] = useState('');
   const [projectDeadline, setProjectDeadline] = useState('Dec 31, 2026');
   const [projectCategory, setProjectCategory] = useState<CategoryKey>('creativity');
   const [projectRewardTitle, setProjectRewardTitle] = useState('');
-  const [projectRewardNote, setProjectRewardNote] = useState('');
   const [projectRewardCoins, setProjectRewardCoins] = useState(100);
   const [projectCatFilter, setProjectCatFilter] = useState<'all' | CategoryKey>('all');
 
@@ -124,30 +126,60 @@ export function QuestsScreen({
     setEditingQuest(null);
   };
 
-  const handleCreateProject = (e: React.FormEvent) => {
+  const openCreateProject = () => {
+    setEditingProjectId(null);
+    setProjectTitle('');
+    setProjectDesc('');
+    setProjectDeadline('Dec 31, 2026');
+    setProjectCategory(categoryKeys[0] ?? 'creativity');
+    setProjectRewardTitle('');
+    setProjectRewardCoins(100);
+    setProjectFormOpen(true);
+  };
+
+  const openEditProject = (project: Project) => {
+    setEditingProjectId(project.id);
+    setProjectTitle(project.title);
+    setProjectDesc(project.description);
+    setProjectDeadline(project.deadline);
+    setProjectCategory(project.category);
+    setProjectRewardTitle(project.bigReward?.title ?? '');
+    setProjectRewardCoins(project.bigReward?.coins ?? 100);
+    setProjectFormOpen(true);
+  };
+
+  const closeProjectForm = () => {
+    setProjectFormOpen(false);
+    setEditingProjectId(null);
+  };
+
+  const bigRewardInput = projectRewardTitle.trim()
+    ? {
+        title: projectRewardTitle.trim(),
+        coins: Math.max(1, Math.round(projectRewardCoins)),
+      }
+    : undefined;
+
+  const handleSaveProject = (e: React.FormEvent) => {
     e.preventDefault();
     if (!projectTitle.trim()) return;
-    onAddProject({
+    const fields = {
       title: projectTitle.trim(),
       description:
         projectDesc.trim() || 'No description yet. Add the proof this project must produce.',
       deadline: projectDeadline.trim() || 'No deadline',
       category: activeProjectCategory,
-      bigReward:
-        projectRewardTitle.trim()
-          ? {
-              title: projectRewardTitle.trim(),
-              note: projectRewardNote.trim(),
-              coins: Math.max(1, Math.round(projectRewardCoins)),
-            }
-          : undefined,
-    });
-    setProjectTitle('');
-    setProjectDesc('');
-    setProjectRewardTitle('');
-    setProjectRewardNote('');
-    setProjectRewardCoins(100);
-    setProjectFormOpen(false);
+      bigReward: bigRewardInput,
+    };
+    const existing = editingProjectId
+      ? state.projects.find((p) => p.id === editingProjectId)
+      : undefined;
+    if (existing) {
+      onUpdateProject({ ...existing, ...fields });
+    } else {
+      onAddProject(fields);
+    }
+    closeProjectForm();
   };
 
   const activeProject = state.projects.find((p) => p.id === projectFilter);
@@ -195,7 +227,7 @@ export function QuestsScreen({
             <button
               type="button"
               className="btn-primary"
-              onClick={() => setProjectFormOpen((v) => !v)}
+              onClick={() => (projectFormOpen ? closeProjectForm() : openCreateProject())}
               aria-expanded={projectFormOpen}
             >
               {projectFormOpen ? <X size={16} aria-hidden="true" /> : <FolderPlus size={16} aria-hidden="true" />}
@@ -366,7 +398,7 @@ export function QuestsScreen({
           </div>
 
           {projectFormOpen && (
-            <form className="project-form" onSubmit={handleCreateProject}>
+            <form className="project-form" onSubmit={handleSaveProject}>
               <label>
                 <span>Project name *</span>
                 <input
@@ -411,23 +443,14 @@ export function QuestsScreen({
                   </select>
                 </label>
               </div>
-              <label>
-                <span>Big reward title (earned when finished)</span>
-                <input
-                  type="text"
-                  placeholder="e.g., Portfolio launch dinner"
-                  value={projectRewardTitle}
-                  onChange={(e) => setProjectRewardTitle(e.target.value)}
-                />
-              </label>
               <div className="project-form-grid">
                 <label>
-                  <span>Big reward note</span>
+                  <span>Big reward (earned when finished)</span>
                   <input
                     type="text"
-                    placeholder="What it is spent on"
-                    value={projectRewardNote}
-                    onChange={(e) => setProjectRewardNote(e.target.value)}
+                    placeholder="e.g., Portfolio launch dinner"
+                    value={projectRewardTitle}
+                    onChange={(e) => setProjectRewardTitle(e.target.value)}
                   />
                 </label>
                 <label>
@@ -440,10 +463,17 @@ export function QuestsScreen({
                   />
                 </label>
               </div>
-              <button type="submit" className="btn-primary">
-                <FolderPlus size={15} aria-hidden="true" />
-                Create Project
-              </button>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button type="submit" className="btn-primary">
+                  <FolderPlus size={15} aria-hidden="true" />
+                  {editingProjectId ? 'Save Project' : 'Create Project'}
+                </button>
+                {editingProjectId && (
+                  <button type="button" className="btn-ghost" onClick={closeProjectForm}>
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
           )}
 
@@ -460,6 +490,7 @@ export function QuestsScreen({
                   setView('quests');
                 }}
                 onAddQuest={() => openDetailedAdd(p.id)}
+                onEdit={() => openEditProject(p)}
                 onDelete={() => {
                   if (projectFilter === p.id) setProjectFilter('all');
                   onDeleteProject(p.id);
